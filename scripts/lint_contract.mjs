@@ -1,0 +1,173 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { execFileSync } from 'node:child_process';
+
+const SNAKE = /^[a-z][a-z0-9_]*$/;
+const PROTO = '2025-11-25';
+const N_TOOLS = 10;
+const LIM = { us: 28672, srv: 16384, sh: 3072, readme: 3600, prompt: 420, remind: 140 };
+
+let root = process.cwd(), serverOnly = false;
+for (let i = 2; i < process.argv.length; i++) {
+  const a = process.argv[i];
+  if (a === '--root' && process.argv[i + 1]) root = path.resolve(process.argv[++i]);
+  else if (a === '--server-only') serverOnly = true;
+  else { console.error(`[FAIL] unknown arg: ${a}`); process.exit(1); }
+}
+
+const fails = [];
+const ok = (c, m) => { if (!c) fails.push(m); };
+const srt = (it) => [...new Set(it)].sort();
+const eq = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+function checkSize(fp, label, maxB, opt = false) {
+  if (!fs.existsSync(fp)) { if (!opt) fails.push(`missing file: ${label}`); return null; }
+  const sz = fs.statSync(fp).size;
+  ok(sz <= maxB, `${label} ${sz}B > ${maxB}B`);
+  return sz;
+}
+
+function checkLic(src, label) {
+  ok(/\bMIT\b/.test(src), `${label} missing MIT license`);
+  ok(!/GPL/i.test(src), `${label} contains forbidden GPL`);
+}
+
+function loadServer(fp) {
+  const py = 'import importlib.util,json,sys;s=importlib.util.spec_from_file_location("pmcp",sys.argv[1]);m=importlib.util.module_from_spec(s);sys.modules["pmcp"]=m;s.loader.exec_module(m);print(json.dumps({"protocol":m.PROTOCOL,"tools":m.TOOL_SPECS}))';
+  const d = JSON.parse(execFileSync('python3', ['-B', '-c', py, fp], { encoding: 'utf8' }));
+  const tools = {};
+  for (const t of d.tools || []) {
+    tools[t.name] = {
+      readOnly: t.readOnly, destructive: t.destructive,
+      params: srt(Object.keys(t.inputSchema?.properties || {})),
+      required: srt(t.inputSchema?.required || []),
+    };
+  }
+  return { protocol: d.protocol, tools };
+}
+
+function normUserTool(name, s) {
+  if (!s || typeof s !== 'object') return null;
+  const hasTier = typeof s.readOnly === 'boolean' || typeof s.ro === 'boolean' || typeof s.tier === 'string';
+  ok(hasTier, `userscript tool ${name} missing readOnly/destructive`);
+  const readOnly = typeof s.readOnly === 'boolean' ? s.readOnly : typeof s.ro === 'boolean' ? s.ro : s.tier === 'readOnly';
+  const destructive = typeof s.destructive === 'boolean' ? s.destructive : typeof s.dest === 'boolean' ? s.dest : s.tier === 'destructive';
+  const list = Array.isArray(s.params) ? s.params : Array.isArray(s.args) ? s.args : null;
+  const obj = s.inputSchema?.properties || (!Array.isArray(s.params) && s.params) || (!Array.isArray(s.args) && s.args) || s.properties || s.props;
+  let params = [], required = [];
+  if (list) {
+    for (const x of list) {
+      if (typeof x === 'string') {
+        const opt = x.endsWith('?'), k = opt ? x.slice(0, -1) : x;
+        params.push(k); if (!opt) required.push(k);
+      } else if (x?.name) { params.push(x.name); if (x.required) required.push(x.name); }
+    }
+    if (Array.isArray(s.required || s.req)) required = s.required || s.req;
+  } else if (obj && typeof obj === 'object') {
+    params = Object.keys(obj);
+    const rq = s.inputSchema?.required || s.required || s.req;
+    required = Array.isArray(rq) ? rq : params.filter((k) => (typeof obj[k] === 'string' ? !obj[k].endsWith('?') : obj[k]?.required === true));
+  }
+  return { readOnly, destructive, params: srt(params), required: srt(required) };
+}
+
+function loadUserscript(fp, src) {
+  const ctx = vm.createContext({
+    __POCKET_MCP_EXPORT__: true, console, URL, TextEncoder, TextDecoder, setTimeout, clearTimeout, atob, btoa,
+    fetch: () => Promise.reject(new Error('offline')), GM_getValue: (_k, d) => d, GM_setValue: () => {},
+  });
+  ctx.globalThis = ctx;
+  try { vm.runInContext(src, ctx, { filename: fp }); } catch (e) { fails.push(`userscript vm error: ${e.message}`); return { core: {}, protocol: null, tools: {} }; }
+  const core = ctx.__POCKET_MCP_V2__ || ctx.__POCKET_MCP_CORE__ || ctx.POCKET_MCP_CORE || ctx;
+  const td = core.TOOL_DEF;
+  ok(td && typeof td === 'object', 'userscript did not export TOOL_DEF');
+  const ents = Array.isArray(td) ? td.map((x) => [x?.name, x]) : td ? Object.entries(td) : [];
+  const tools = {};
+  for (const [k, v] of ents) if (k) tools[k] = normUserTool(k, v);
+  return { core, protocol: core.PROTOCOL ?? core.protocol ?? ctx.PROTOCOL, tools };
+}
+
+function checkInnerHtml(src, label) {
+  let inFn = false, depth = 0;
+  src.split(/\r?\n/).forEach((ln, i) => {
+    const start = /\bfunction\s+setHtml\s*\(|\b(?:const|let|var)\s+setHtml\s*=/.test(ln);
+    if (/\.innerHTML\s*=/.test(ln) && !start && !inFn) fails.push(`${label}:${i + 1} disallowed .innerHTML=`);
+    const delta = (ln.match(/\{/g) || []).length - (ln.match(/\}/g) || []).length;
+    if (start) { depth = delta; inFn = depth > 0; }
+    else if (inFn) { depth += delta; if (depth <= 0) inFn = false; }
+  });
+}
+
+const srvP = path.join(root, 'server/pocket_mcp_server.py');
+const shP = path.join(root, 'server/install_termux.sh');
+const rmP = path.join(root, 'README.md');
+const usP = fs.existsSync(path.join(root, 'pocket-mcp-g.user.js'))
+  ? path.join(root, 'pocket-mcp-g.user.js') : path.join(root, 'userscript/pocket-mcp-g.user.js');
+
+const sz = {
+  srv: checkSize(srvP, 'server/pocket_mcp_server.py', LIM.srv),
+  sh: checkSize(shP, 'server/install_termux.sh', LIM.sh),
+  rm: checkSize(rmP, 'README.md', LIM.readme, true),
+};
+
+let srv = null;
+if (sz.srv !== null) {
+  const sSrc = fs.readFileSync(srvP, 'utf8');
+  ok(!/Access-Control-Allow-Origin.*\*/.test(sSrc), 'server has wildcard Access-Control-Allow-Origin');
+  checkLic(sSrc, 'server/pocket_mcp_server.py');
+  srv = loadServer(srvP);
+  ok(srv.protocol === PROTO, `server protocol ${srv.protocol} !== ${PROTO}`);
+  const sNames = srt(Object.keys(srv.tools));
+  ok(sNames.length === N_TOOLS, `server tool count ${sNames.length} !== ${N_TOOLS}`);
+  for (const n of sNames) {
+    const t = srv.tools[n];
+    ok(SNAKE.test(n), `server tool not snake_case: ${n}`);
+    ok(typeof t.readOnly === 'boolean' && typeof t.destructive === 'boolean', `${n} invalid tier`);
+    t.params.forEach((p) => ok(SNAKE.test(p), `server param not snake_case: ${n}.${p}`));
+    t.required.forEach((r) => ok(t.params.includes(r), `server required missing prop: ${n}.${r}`));
+  }
+}
+
+let pB = null, rB = null;
+if (!serverOnly) {
+  const lbl = path.relative(root, usP);
+  sz.us = checkSize(usP, lbl, LIM.us);
+  if (sz.us !== null && srv) {
+    const uSrc = fs.readFileSync(usP, 'utf8');
+    checkInnerHtml(uSrc, lbl);
+    checkLic(uSrc, lbl);
+    const us = loadUserscript(usP, uSrc);
+    ok(us.protocol === PROTO, `userscript protocol ${us.protocol} !== ${PROTO}`);
+    const sN = srt(Object.keys(srv.tools)), uN = srt(Object.keys(us.tools));
+    ok(eq(sN, uN), `tool mismatch: server=[${sN}] us=[${uN}]`);
+    for (const n of sN) {
+      const st = srv.tools[n], ut = us.tools[n];
+      if (!ut) continue;
+      ok(eq(st.params, ut.params), `${n} params mismatch: [${st.params}] vs [${ut.params}]`);
+      ok(eq(st.required, ut.required), `${n} required mismatch: [${st.required}] vs [${ut.required}]`);
+      ok(st.readOnly === ut.readOnly && st.destructive === ut.destructive, `${n} tier mismatch`);
+      ut.params.forEach((p) => ok(SNAKE.test(p), `us param not snake_case: ${n}.${p}`));
+      if (ut.destructive) {
+        ok(typeof us.core.shouldAutoRun === 'function' && us.core.shouldAutoRun(n, { autoRunReadOnly: true, autoRunWrite: true }) === false,
+          `destructive tool ${n} must not auto-run`);
+      }
+    }
+    const bp = us.core.buildPrompt || us.core.buildSystemPrompt;
+    const br = us.core.buildRemind || us.core.buildRemindPrompt;
+    ok(typeof bp === 'function', 'missing buildPrompt');
+    ok(typeof br === 'function', 'missing buildRemind');
+    if (typeof bp === 'function') { pB = Buffer.byteLength(String(bp('browser', 'B')), 'utf8'); ok(pB <= LIM.prompt, `buildPrompt ${pB}B > ${LIM.prompt}B`); }
+    if (typeof br === 'function') { rB = Buffer.byteLength(String(br()), 'utf8'); ok(rB <= LIM.remind, `buildRemind ${rB}B > ${LIM.remind}B`); }
+  }
+}
+
+if (fails.length) { fails.forEach((f) => console.error(`[FAIL] ${f}`)); process.exit(1); }
+const info = [`tools=${N_TOOLS}`, `protocol=${PROTO}`, `server=${sz.srv}B`, `installer=${sz.sh}B`];
+if (sz.us != null) info.push(`userscript=${sz.us}B`);
+if (sz.rm != null) info.push(`readme=${sz.rm}B`);
+if (pB != null) info.push(`prompt=${pB}B`);
+if (rB != null) info.push(`remind=${rB}B`);
+console.log(`[OK]${serverOnly ? ' (server-only)' : ''} ${info.join(' ')}`);
