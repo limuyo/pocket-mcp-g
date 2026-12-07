@@ -248,7 +248,7 @@ class TestPocketMCPServerV2(unittest.TestCase):
     def test_metadata_and_specs_contract(self):
         self.assertEqual(srv.PROTOCOL, "2025-11-25")
         self.assertEqual(srv.NAME, "pocket-mcp-g")
-        self.assertEqual(srv.VERSION, "5.2.2")
+        self.assertEqual(srv.VERSION, "5.3.0")
         self.assertEqual(len(srv.TOOL_SPECS), 12)
         expected_tiers = {
             "fs_list": (True, False), "fs_read": (True, False), "fs_search": (True, False),
@@ -282,7 +282,7 @@ class TestPocketMCPServerV2(unittest.TestCase):
         )
         self.assertTrue(data["ok"])
         self.assertTrue(data["vscreen_relay"])
-        self.assertEqual(data["version"], "5.2.2")
+        self.assertEqual(data["version"], "5.3.0")
         self.assertEqual(data["protocol"], "2025-11-25")
         self.assertNotIn(self.token, raw)
         self.assertNotIn(self.root, raw)
@@ -346,7 +346,7 @@ class TestPocketMCPServerV2(unittest.TestCase):
         )
         self.assertEqual(st, 200)
         self.assertEqual(body["result"]["protocolVersion"], "2025-11-25")
-        self.assertEqual(body["result"]["serverInfo"]["version"], "5.2.2")
+        self.assertEqual(body["result"]["serverInfo"]["version"], "5.3.0")
 
         # Raw socket 413 early reject without sending oversized payload
         with socket.create_connection(("127.0.0.1", self.port), timeout=3) as sock:
