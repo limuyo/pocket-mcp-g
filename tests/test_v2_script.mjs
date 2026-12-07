@@ -215,13 +215,13 @@ function createMockDom(opts = {}) {
 	return Object.assign(refs, { ctx, run, clickBtn, $, getMoCb: () => moCb, isPolicyCreated: () => policyCreated });
 }
 
-test('contract: file size <= 50176 B (49 KiB), MIT v5.3.0 header, protocol 2025-11-25, CSP, monochrome & zero raw control bytes', () => {
-	ok(SRC_BUF.length <= 50176, `Expected <= 50176 B (49 KiB), got ${SRC_BUF.length} B`);
+test('contract: file size <= 52224 B (51 KiB), MIT v5.4.0 header, protocol 2025-11-25, CSP, monochrome & zero raw control bytes', () => {
+	ok(SRC_BUF.length <= 52224, `Expected <= 52224 B (51 KiB), got ${SRC_BUF.length} B`);
 	eq(A.PROTOCOL, '2025-11-25');
-	eq(A.VERSION, '5.3.0');
+	eq(A.VERSION, '5.4.0');
 	for (const a of [apiV3, apiV4, apiV5]) seq(A, a);
 	for (const re of [
-		/@name\s+PocketMCP-G\r?\n/, /@version\s+5\.3\.0/, /@license\s+MIT/,
+		/@name\s+PocketMCP-G\r?\n/, /@version\s+5\.4\.0/, /@license\s+MIT/,
 		/@match\s+https:\/\/gemini\.google\.com\/\*/, /@match\s+https:\/\/aistudio\.google\.com\/\*/,
 		/@grant\s+GM_xmlhttpRequest/, /@grant\s+GM_getValue/, /@grant\s+GM_setValue/,
 		/@connect\s+127\.0\.0\.1/, /@connect\s+localhost/, /@connect\s+raw\.githubusercontent\.com/,
@@ -279,9 +279,9 @@ test('validateArgs: strict types, rejects "false" bool, bool-as-int, NaN, camelC
 	]) { const r = A.validateArgs(t, a); eq(r.ok, false); mt(r.error, re); }
 });
 
-test('buildPrompt & buildRemind: exact A=630 B, B=438 B, C=157 B, remind=112 B and zero self-trigger', () => {
+test('buildPrompt & buildRemind: exact A=630 B, B=457 B, C=157 B, remind=112 B and zero self-trigger', () => {
 	const [pA, pB, pC, pCt, rem] = [A.buildPrompt('browser', 'A'), A.buildPrompt('browser', 'B'), A.buildPrompt('browser', 'C'), A.buildPrompt('termux', 'C'), A.buildRemind()];
-	eq(bLen(pA), 630); eq(bLen(pB), 438); mt(pA, /Bridge ACTIVE/); mt(pA, /fs_list/); mt(pB, /Bridge ACTIVE/); mt(pB, /fs_list/); mt(pB, /xml fence/); eq(bLen(pC), 157); ok(bLen(pCt) <= 185); eq(bLen(rem), 112);
+	eq(bLen(pA), 630); eq(bLen(pB), 457); ok(bLen(pB) <= 500); mt(pA, /Bridge ACTIVE/); mt(pA, /fs_list/); mt(pB, /Bridge ACTIVE/); mt(pB, /fs_list/); mt(pB, /xml fence/); mt(pB, /batch/); eq(bLen(pC), 157); ok(bLen(pCt) <= 185); eq(bLen(rem), 112);
 	mt(pB, /<pocket_mcp_call>/); mt(pB, /example_1/); mt(pB, /Wait <pocket_mcp_result>\./);
 	for (const t of ['fs_list', 'fs_read', 'fs_search', 'fs_stat', 'fs_write', 'fs_patch', 'fs_mkdir', 'fs_delete']) {
 		ok(pB.includes(t)); ok(pC.includes(t));
@@ -561,8 +561,8 @@ test('static & mock-DOM startup: zero self-recursive helpers, mounts boxed shado
 	timers.length = 0;
 	dom.$('ci').value = 'hello retry';
 	dom.$('sbtn').onclick();
-	const t60 = timers.find((t) => t.ms === 60); ok(t60); t60.fn(); eq(clicks, 0);
-	const t200 = timers.find((t) => t.ms === 200); ok(t200); sendBtn.disabled = false; t200.fn(); eq(clicks, 1);
+	const t15 = timers.find((t) => t.ms === 15); ok(t15); timers.length = 0; t15.fn(); eq(clicks, 0);
+	const t60 = timers.find((t) => t.ms === 60); ok(t60); sendBtn.disabled = false; t60.fn(); eq(clicks, 1);
 });
 
 test('v5 isSafeVScreenUrl: allows only http loopback 18765..18774 and blocks SSRF/userinfo/schemes', () => {
@@ -619,14 +619,14 @@ test('v5 shouldAutoRun: auto allows safe phone_vscreen, ALWAYS blocks destructiv
 });
 
 test('v5 buildPrompt & stripProtocolHeader: zero-overhead browser + compact +vscreen variants', () => {
-	eq(bLen(A.buildPrompt('browser', 'A')), 630); eq(bLen(A.buildPrompt('browser', 'B')), 438);
+	eq(bLen(A.buildPrompt('browser', 'A')), 630); eq(bLen(A.buildPrompt('browser', 'B')), 457);
 	eq(bLen(A.buildPrompt('browser', 'C')), 157); eq(bLen(A.buildRemind()), 112);
 	eq(A.buildPrompt('browser', 'B').includes(PVS), false);
 	const [bvA, bvB, bvC, tvB, tvC] = [
 		A.buildPrompt('browser+vscreen', 'A'), A.buildPrompt('browser+vscreen', 'B'), A.buildPrompt('browser+vscreen', 'C'),
 		A.buildPrompt('termux+vscreen', 'B'), A.buildPrompt('termux+vscreen', 'C'),
 	];
-	eq(bLen(bvB), 584); mt(bvB, /Bridge ACTIVE/); mt(bvB, /xml fence/); mt(bvB, /phone_vscreen\(cmd="status"\)/); mt(bvA, /Bridge ACTIVE/); ok(bLen(bvC) <= 215);
+	eq(bLen(bvB), 603); ok(bLen(bvB) <= 620); mt(bvB, /Bridge ACTIVE/); mt(bvB, /xml fence/); mt(bvB, /batch/); mt(bvB, /phone_vscreen\(cmd="status"\)/); mt(bvA, /Bridge ACTIVE/); ok(bLen(bvC) <= 215);
 	mt(bvA, /VScreen cmds:/); mt(bvA, /<screen-data>/);
 	ok(bvB.includes('phone_vscreen(cmd,session?,attach_shot?)'));
 	ok(bvB.includes('phone_vscreen_pair(code?,token?,url?)'));
@@ -911,7 +911,7 @@ test('v5.1 shorthand 1-shot auto-remind: fires once, never loops on synthetic cl
 	mt(dom.$('cin').innerHTML, /未包裹协议标签/);
 });
 
-test('v5.2 DeepSeek-style UI: borderless SVG header, open edge-to-edge turns, no G avatar & floating rounded composer', () => {
+test('v5.2 DeepSeek-style UI: borderless monochrome header, open edge-to-edge turns, no G avatar & floating rounded composer', () => {
 	const turns = [];
 	const dom = createMockDom({ captureTimers: true, turns, bothTurns: true });
 	const u = dom.makeEl('user-query', dom.docIds); u.textContent = 'hello';
@@ -928,7 +928,7 @@ test('v5.2 DeepSeek-style UI: borderless SVG header, open edge-to-edge turns, no
 	nmt(top, /<svg\b/i); nmt(shell, /<svg\b/i);
 	nmt(cin, /class="av\b|>\s*G\s*<\/(div|span|i|b)>/);
 	for (const re of [/data-a="cpm" data-v="0"/, /data-a="cpm" data-v="1"/, /data-a="rmd"/, /data-a="redo" data-v="1"/]) mt(cin, re);
-	for (const s of ['placeholder="给 Gemini 发送消息"', '内容由 AI 生成 · PocketMCP v5.3.0', 'id="upb"', 'id="sbtn"']) ok(shell.includes(s), s);
+	for (const s of ['placeholder="给 Gemini 发送消息"', '内容由 AI 生成 · PocketMCP v5.4.0', 'id="upb"', 'id="sbtn"']) ok(shell.includes(s), s);
 	mt(cp, /data-pk="p"/); mt(cp, /data-a="vst"[\s\S]*副屏/); mt(cp, /data-a="pd"/); mt(sb, /data-ck="mcpAuto"/);
 });
 
@@ -941,7 +941,7 @@ test('v5.2 per-turn render cache: unchanged turn hits cache while streaming last
 	const sr = dom.run().shadowRoot, v5 = dom.ctx.__POCKET_MCP_V5__;
 	const snap = () => { const s = v5.getPerfStats(); return { hits: s.hits, misses: s.misses, size: s.size }; };
 	deq(snap(), { hits: 0, misses: 2, size: 2 });
-	const flush = () => { dom.timers.length = 0; dom.getMoCb()([{ target: m }]); const t = dom.timers.find((x) => x.ms === 220); ok(t); t.fn(); };
+	const flush = () => { dom.timers.length = 0; dom.getMoCb()([{ target: m }]); const t = dom.timers.find((x) => x.ms === 60); ok(t); t.fn(); };
 	m.textContent = 'streaming chunk 1 + chunk 2'; flush();
 	eq(snap().hits, 1); eq(snap().misses, 3); mt(dom.$('cin').innerHTML, /chunk 2/);
 	m.textContent = 'streaming chunk 1 + chunk 2 + chunk 3'; flush();
@@ -989,7 +989,7 @@ test('v5.2 MutationObserver: ignores self-mutations inside #pmcp-root and schedu
 	moCb([{ target: root }]); moCb([{ target: inside }, { target: insideText }]); moCb([{ target: shadowNode }]);
 	eq(v5.getPerfStats().moSkips, 3); eq(dom.timers.length, 0);
 	moCb([{ target: ext }]);
-	eq(v5.getPerfStats().moSkips, 3); ok(dom.timers.some((t) => t.ms === 220));
+	eq(v5.getPerfStats().moSkips, 3); ok(dom.timers.some((t) => t.ms === 60));
 });
 
 test('v5.2.1 fast nw -> ur() <200ms -> /app/<id> promotion preserves Turn-1 tool call, dispatches change & shows unconnected toast', async () => {
@@ -1028,20 +1028,20 @@ test('v5.2.1 fast nw -> ur() <200ms -> /app/<id> promotion preserves Turn-1 tool
 
 test('v5.2.2 update: cmpVer, checkForUpdate & chkUpd/dlUpd', async () => {
 	const u = A.UPDATE_URL; ok(u.endsWith('/pocket-mcp-g.user.js'));
-	for (const [a, b, r] of [['5.4.0', '5.3.0', 1], ['5.3.0', '5.3.0', 0], ['5.2.2', '5.3.0', -1], ['5.3.0-b.1', '5.3.0', 0], ['5.10.0', '5.3.0', 1]]) eq(A.cmpVer(a, b), r);
-	deq(await A.checkForUpdate(async (o) => (ok(o.url.startsWith(u + '?t=')), jRes('// @version 5.4.0'))), { ok: true, current: '5.3.0', latest: '5.4.0', hasUpdate: true, url: u });
-	deq(await A.checkForUpdate(async () => jRes('// @version 5.3.0')), { ok: true, current: '5.3.0', latest: '5.3.0', hasUpdate: false, url: u });
+	for (const [a, b, r] of [['5.5.0', '5.4.0', 1], ['5.4.0', '5.4.0', 0], ['5.3.0', '5.4.0', -1], ['5.4.0-b.1', '5.4.0', 0], ['5.10.0', '5.4.0', 1]]) eq(A.cmpVer(a, b), r);
+	deq(await A.checkForUpdate(async (o) => (ok(o.url.startsWith(u + '?t=')), jRes('// @version 5.5.0'))), { ok: true, current: '5.4.0', latest: '5.5.0', hasUpdate: true, url: u });
+	deq(await A.checkForUpdate(async () => jRes('// @version 5.4.0')), { ok: true, current: '5.4.0', latest: '5.4.0', hasUpdate: false, url: u });
 	eq((await A.checkForUpdate(async () => { throw new Error('Net'); })).ok, false);
 	const opened = [], dom = createMockDom();
 	dom.ctx.open = (...a) => (opened.push(a), {});
-	let gv = '5.4.0';
+	let gv = '5.5.0';
 	dom.ctx.GM_xmlhttpRequest = (o) => o.onload?.({ status: 200, responseText: `// @version ${gv}` });
 	const sr = dom.run().shadowRoot;
 	await sleep(20); dom.clickBtn(sr, { a: 'chkUpd' }); await sleep(20);
-	ok(dom.$('sb').innerHTML.includes('⬇️ 下载更新 v5.4.0'));
+	ok(dom.$('sb').innerHTML.includes('⬇️ 下载更新 v5.5.0'));
 	dom.clickBtn(sr, { a: 'dlUpd' }); eq(opened[0][0], u);
-	gv = '5.3.0'; dom.clickBtn(sr, { a: 'chkUpd' }); await sleep(20);
-	eq(dom.$('ts').textContent, '已最新 v5.3.0');
+	gv = '5.4.0'; dom.clickBtn(sr, { a: 'chkUpd' }); await sleep(20);
+	eq(dom.$('ts').textContent, '已最新 v5.4.0');
 });
 
 test('v5.3 renderSafeMd fast path & zero <svg> in UI', () => {
@@ -1053,4 +1053,375 @@ test('v5.3 renderSafeMd fast path & zero <svg> in UI', () => {
 	const sr = dom.run().shadowRoot;
 	const html = sr.children.find((c) => c.tagName !== 'STYLE').innerHTML;
 	nmt(html, /<svg\b/i);
+});
+
+test('v5.4 extractUserText: recovers <button>/aria-hidden/shadowRoot text, strips prefix, preserves result cards & suppresses ghost pills', () => {
+	const txt = (v) => ({ nodeType: 3, nodeValue: v });
+	const nd = (tag, { cls = '', ah = null, tid = null, ch = [], text = '', sr = null } = {}) => ({
+		nodeType: 1, tagName: tag, className: cls, childNodes: ch, shadowRoot: sr,
+		textContent: text || ch.map((c) => c.nodeValue || c.textContent || '').join('\n'),
+		get innerText() { return this.textContent; },
+		getAttribute: (k) => (k === 'aria-hidden' ? ah : k === 'data-test-id' ? tid : null),
+		querySelector: () => null,
+	});
+	// 1. Mobile Gemini <user-query> wrapping .query-text inside <button>
+	const uBtn = nd('USER-QUERY', {
+		ch: [
+			nd('SPAN', { cls: 'cdk-visually-hidden', ch: [txt('你说')] }),
+			nd('BUTTON', { ch: [nd('DIV', { cls: 'query-text', ch: [nd('P', { cls: 'query-text-line', ch: [txt('第二条消息 hi.txt')] })] })] }),
+			nd('BUTTON', { ch: [txt('复制')] }),
+			nd('BUTTON', { ch: [txt('编辑')] }),
+		],
+	});
+	eq(A.extractTurnText(uBtn), ''); // extractTurnText still strictly skips BUTTON
+	eq(A.extractUserText(uBtn), '第二条消息 hi.txt');
+
+	// 2. aria-hidden wrapper + leading prefix stripping
+	const uAh = nd('USER-QUERY', { ch: [nd('DIV', { ah: 'true', ch: [nd('P', { cls: 'query-text-line', ch: [txt('You said: hello world')] })] })] });
+	eq(A.extractUserText(uAh), 'hello world');
+	const uZh = nd('USER-QUERY', { ch: [nd('BUTTON', { ch: [nd('P', { ch: [txt('你說：帮我整理')] })] })] });
+	eq(A.extractUserText(uZh), '帮我整理');
+
+	// 3. Open shadowRoot query container
+	const uSr = nd('USER-QUERY', { sr: nd('#shadow-root', { ch: [nd('DIV', { tid: 'user-query-text', ch: [txt('shadow msg')] })] }) });
+	eq(A.extractUserText(uSr), 'shadow msg');
+
+	// 4. Plain text fallback strips standalone action button labels
+	const uFb = nd('USER-QUERY', { ch: [nd('SPAN', { cls: 'sr-only', ch: [txt('你说')] }), nd('BUTTON', { ch: [txt('纯文本问题')] }), nd('BUTTON', { ch: [txt('Show more')] }), nd('BUTTON', { ch: [txt('复制')] })] });
+	eq(A.extractUserText(uFb), '纯文本问题');
+
+	// 5. Preserves raw & escaped <pocket_mcp_result> inside <button>
+	const resRaw = rTag('c1', 'fs_write', 'ok', 'OK hi.txt');
+	const uResBtn = nd('USER-QUERY', { ch: [nd('BUTTON', { ch: [txt(resRaw)] }), nd('BUTTON', { ch: [txt('复制')] })] });
+	eq(A.extractUserText(uResBtn), resRaw);
+	const uResEsc = nd('USER-QUERY', { ch: [nd('BUTTON', { ah: 'true', ch: [txt('&lt;pocket_mcp_result id="c2" tool="fs_list" status="ok"&gt;\nOK\n&lt;/pocket_mcp_result&gt;')] })] });
+	mt(A.extractUserText(uResEsc), /<pocket_mcp_result id="c2" tool="fs_list" status="ok">\nOK\n<\/pocket_mcp_result>/);
+
+	// 6. Empty / button-only turn yields '' and renders ZERO ghost pills in chat mirror
+	const uGhost = nd('USER-QUERY', { ch: [nd('SPAN', { cls: 'cdk-visually-hidden', ch: [txt('你说')] }), nd('BUTTON', { ch: [txt('复制')] }), nd('BUTTON', { ch: [txt('Edit')] })] });
+	eq(A.extractUserText(uGhost), '');
+	const turns = [];
+	const dom = createMockDom({ captureTimers: true, turns, bothTurns: true });
+	const { makeEl, docIds } = dom;
+	const gEl = makeEl('user-query', docIds);
+	const gSpan = makeEl('span', docIds); gSpan.className = 'cdk-visually-hidden'; gSpan.textContent = '你说';
+	const gCopy = makeEl('button', docIds); gCopy.textContent = '复制';
+	gEl.appendChild(gSpan); gEl.appendChild(gCopy);
+	const rEl = makeEl('user-query', docIds);
+	const rBtn = makeEl('button', docIds); rBtn.textContent = resRaw;
+	rEl.appendChild(rBtn);
+	const mEl = makeEl('model-response', docIds); mEl.textContent = '已完成';
+	turns.push(gEl, rEl, mEl);
+	dom.run();
+	const cin = dom.$('cin').innerHTML;
+	nmt(cin, /class="msg u c"/); // ghost pill completely suppressed
+	mt(cin, /<div class="msg r">[\s\S]*回传 1 条工具结果/);
+	mt(cin, /已完成/);
+});
+
+test('v5.4 auto mode switch: drains pending ur, queued Rr, unexecuted latest model call; blocks destructive; keeps fr on query/hash; syncs jr status', async () => {
+	const dir = makeMockDir('ws', { 'a.txt': 'alpha', 'b.txt': 'beta', 'del.txt': 'keep' });
+	dir.queryPermission = dir.requestPermission = async () => 'granted';
+	const turns = [], sent = [];
+	const dom = createMockDom({
+		url: 'https://gemini.google.com/app/conv540',
+		idbHandles: { p_ws: dir },
+		showDirectoryPicker: async () => dir,
+		store: { pmcp_v5: JSON.stringify({ mode: 'browser', permMode: 'approval', variant: 'B', projects: [{ id: 'ws', name: 'ws', cat: '工作', mode: 'browser' }], activePid: 'ws' }) },
+		turns,
+		querySelectorAll: (sel, r) => {
+			if (sel.includes('user-query') && sel.includes('model-response')) return turns;
+			if (sel.includes('model-response')) return turns.filter((x) => x.tagName === 'MODEL-RESPONSE');
+			if (sel.includes('停止')) return r.sendBtn.classList.contains('stop') ? [r.sendBtn] : [];
+			if (sel.includes('rich-textarea')) return [r.ed];
+			if (sel.includes('send-button')) return [r.sendBtn];
+			return [];
+		},
+	});
+	const { makeEl, docIds, sendBtn, loc } = dom;
+	sendBtn.className = 'send-button submit';
+	sendBtn.click = () => { sent.push(dom.ed.textContent); dom.ed.textContent = ''; };
+
+	// Pre-existing history model turn with answered c_done, unexecuted c_unex, example_1, and destructive c_del
+	const mHist = makeEl('model-response', docIds);
+	mHist.textContent = [
+		cTag({ id: 'example_1', tool: 'fs_list', args: {} }),
+		cTag({ id: 'c_done', tool: 'fs_read', args: { path: 'a.txt' } }),
+		cTag({ id: 'c_unex', tool: 'fs_stat', args: { path: 'b.txt' } }),
+		cTag({ id: 'c_del', tool: 'fs_delete', args: { path: 'del.txt' } }),
+	].join('\n');
+	const uAns = makeEl('user-query', docIds);
+	uAns.textContent = rTag('c_done', 'fs_read', 'ok', 'alpha');
+	turns.push(mHist, uAns);
+
+	const sr = dom.run().shadowRoot, moCb = dom.getMoCb();
+	await sleep(30);
+	// c_done answered by subsequent user turn should already show ✓ / ↻ 重跑
+	mt(dom.$('cin').innerHTML, /✓ fs_read[\s\S]*↻ 重跑/);
+
+	// Trigger live turn in approval mode -> puts c_ur in ur banner, c_q1 in Rr queue, c_qdel destructive in Rr
+	dom.$('ci').value = 'check files';
+	dom.$('sbtn').onclick();
+	await sleep(40);
+	eq(sent.length, 1);
+
+	const mLive = makeEl('model-response', docIds);
+	mLive.textContent = [
+		cTag({ id: 'c_ur', tool: 'fs_read', args: { path: 'a.txt' } }),
+		cTag({ id: 'c_q1', tool: 'fs_read', args: { path: 'b.txt' } }),
+		cTag({ id: 'c_qdel', tool: 'fs_delete', args: { path: 'del.txt' } }),
+	].join('\n');
+	turns.push(mLive);
+	moCb();
+	await sleep(110);
+	eq(dom.$('apf').classList.contains('hi'), false);
+	mt(dom.$('apf').innerHTML, /fs_read a\.txt/);
+
+	// Switch to auto (⚡ 无需审批): c_ur & c_q1 run immediately; c_qdel stays blocked in approval banner!
+	dom.clickBtn(sr, { pk: 'p' });
+	await sleep(80);
+	mt(dom.$('apf').innerHTML, /fs_delete del\.txt/);
+	eq(dom.$('apf').classList.contains('hi'), false);
+	// Auto-run calls updated jr by call.id -> ✓ fs_read + ↻ 重跑 (never stale ▶ 运行)
+	const cinHtml = dom.$('cin').innerHTML;
+	mt(cinHtml, /✓ fs_read[\s\S]*↻ 重跑/);
+	// Verify del.txt was NOT deleted
+	eq((await A.createBrowserFs(() => dir).call('fs_stat', { path: 'del.txt' })).status, 'ok');
+	// Deny c_qdel so batch completes and sends c_ur + c_q1 + denied c_qdel
+	dom.clickBtn(sr, { a: 'ap', v: '0' });
+	await sleep(80);
+	eq(sent.length, 2);
+	mt(sent[1], /id="c_ur" tool="fs_read" status="ok"/);
+	mt(sent[1], /id="c_q1" tool="fs_read" status="ok"/);
+	mt(sent[1], /id="c_qdel" tool="fs_delete" status="error"/);
+
+	// Now switch back to approval, remove mLive so mHist is latest model turn, switch to auto -> runs ONLY c_unex!
+	dom.clickBtn(sr, { pk: 'p' });
+	turns.pop();
+	dom.clickBtn(sr, { pk: 'p' });
+	await sleep(100);
+	eq(sent.length, 3);
+	mt(sent[2], /id="c_unex" tool="fs_stat" status="ok"/);
+	ok(!sent[2].includes('c_done'));
+	ok(!sent[2].includes('c_del'));
+	ok(!sent[2].includes('example_1'));
+
+	// Query/hash-only URL change does NOT clear fr (next model call still auto-runs!)
+	loc.href = 'https://gemini.google.com/app/conv540?hl=zh#bottom';
+	const mAfterHash = makeEl('model-response', docIds);
+	mAfterHash.textContent = cTag({ id: 'c_hash', tool: 'fs_list', args: { path: '.' } });
+	turns.push(mAfterHash);
+	moCb();
+	await sleep(140);
+	eq(sent.length, 4);
+	mt(sent[3], /id="c_hash" tool="fs_list" status="ok"/);
+});
+
+test('v5.4 BrowserFS parallel speedup (<280ms for 64 files x 15ms), skip heavy dirs, binary skip, dir-handle cache & delete invalidation', async () => {
+	const DELAY = 15;
+	let binTextReads = 0, dirHandleCalls = 0;
+	const mkSlowFile = (name, content = 'hello world') => ({
+		kind: 'file', name,
+		async getFile() {
+			await sleep(DELAY);
+			return {
+				name, size: bLen(content), lastModified: 1700000000000,
+				async text() { if (/\.(png|zip|pdf|bin)$/i.test(name)) binTextReads++; return content; },
+			};
+		},
+		async createWritable() { let b = ''; return { async write(c) { b += c; }, async close() { content = b; } }; },
+	});
+	const tree = {};
+	for (let d = 0; d < 4; d++) {
+		const sub = {};
+		for (let f = 0; f < 16; f++) sub[`f${String(f).padStart(2, '0')}.txt`] = `needle_${d}_${f}`;
+		tree[`d${d}`] = sub;
+	}
+	const mkCustomDir = (name, spec) => {
+		const m = new Map();
+		for (const [k, v] of Object.entries(spec)) m.set(k, typeof v === 'string' ? mkSlowFile(k, v) : mkCustomDir(k, v));
+		const dir = {
+			kind: 'directory', name,
+			async getDirectoryHandle(seg, o = {}) {
+				if (seg === 'src' || seg === 'components') dirHandleCalls++;
+				const c = m.get(seg);
+				if (c) return c;
+				if (!o.create) throw Object.assign(new Error('not found'), { name: 'NotFoundError' });
+				const sub = mkCustomDir(seg, {}); m.set(seg, sub); return sub;
+			},
+			async getFileHandle(seg, o = {}) {
+				const c = m.get(seg);
+				if (c) return c;
+				if (!o.create) throw Object.assign(new Error('not found'), { name: 'NotFoundError' });
+				const fh = mkSlowFile(seg, ''); m.set(seg, fh); return fh;
+			},
+			async removeEntry(seg) { m.delete(seg); },
+			async *entries() { for (const kv of m.entries()) yield kv; },
+		};
+		return dir;
+	};
+	const root = mkCustomDir('bench', {
+		...tree,
+		'.git': { config: 'secret needle' },
+		node_modules: { pkg: { 'index.js': 'dep needle' } },
+		__pycache__: { 'a.pyc': 'cache needle' },
+		'.cache': { 'x.txt': 'cache needle' },
+		'.venv': { 'py.txt': 'venv needle' },
+		'logo.png': 'fake png needle',
+		'archive.zip': 'fake zip needle',
+	});
+	const bfs = A.createBrowserFs(() => root);
+
+	// 1. 64-file parallel fs_list benchmark (serial would be >= 66 * 15ms = 990ms)
+	const t0 = Date.now();
+	const ls = await bfs.call('fs_list', { path: '.', depth: 3, max_entries: 200 });
+	const elapsed = Date.now() - t0;
+	console.log(`# BrowserFS 64-file parallel fs_list: ${elapsed}ms (vs ~960ms serial)`);
+	eq(ls.status, 'ok');
+	ok(elapsed < 280, `Expected parallel fs_list < 280ms, got ${elapsed}ms`);
+	// Skips heavy non-user dirs by default
+	for (const skip of ['.git/', 'node_modules/', '__pycache__/', '.cache/', '.venv/']) ok(!ls.output.includes(skip), `Should skip ${skip}`);
+	// Deterministic sorted order
+	const lines = ls.output.split('\n').slice(1);
+	const idx = (pfx) => lines.findIndex((l) => l.startsWith(pfx));
+	ok(idx('[dir] d0/') >= 0 && idx('[dir] d0/') < idx('[file] d0/f00.txt ('));
+	ok(idx('[file] d0/f00.txt (') < idx('[file] d0/f01.txt ('));
+	ok(idx('[dir] d0/') < idx('[dir] d1/'));
+	ok(idx('[dir] d3/') < idx('[file] archive.zip ('));
+	// Explicitly targeting .git works
+	mt((await bfs.call('fs_list', { path: '.git', depth: 1 })).output, /\[file\] \.git\/config/);
+
+	// 2. fs_search skips heavy dirs & binary extensions, respects max_results early abort
+	const sr = await bfs.call('fs_search', { query: 'needle', max_results: 5 });
+	eq(sr.status, 'ok');
+	eq(sr.output.split('\n').length, 5);
+	eq(binTextReads, 0);
+	nmt(sr.output, /\.(git|cache|venv)|node_modules|__pycache__|logo\.png|archive\.zip/);
+
+	// 3. Per-root dir-handle promise cache across concurrent fs_write calls + invalidation on fs_delete
+	dirHandleCalls = 0;
+	const writes = await Promise.all(Array.from({ length: 8 }, (_, i) => bfs.call('fs_write', { path: `src/components/c${i}.js`, content: `export const x=${i};` })));
+	ok(writes.every((w) => w.status === 'ok'));
+	eq(dirHandleCalls, 2, `Expected 1 call for 'src' + 1 for 'components' via cache, got ${dirHandleCalls}`);
+
+	// fs_delete invalidates cache -> next write re-resolves parent dir handles
+	eq((await bfs.call('fs_delete', { path: 'src/components/c0.js' })).status, 'ok');
+	const beforeInv = dirHandleCalls;
+	eq((await bfs.call('fs_write', { path: 'src/components/c8.js', content: 'ok' })).status, 'ok');
+	ok(dirHandleCalls > beforeInv, 'Expected dir handle cache invalidation after fs_delete');
+});
+
+test('v5.4 extractThoughts & <details class="thk">: Gemini & AI Studio, streaming open, lazy toggle forward, NEVER executes calls in thoughts', async () => {
+	const turns = [], sent = [];
+	const dir = makeMockDir('ws', { 'safe.txt': 'ok' });
+	dir.queryPermission = dir.requestPermission = async () => 'granted';
+	const dom = createMockDom({
+		idbHandles: { p_ws: dir },
+		store: { pmcp_v5: JSON.stringify({ mode: 'browser', permMode: 'auto', variant: 'B', projects: [{ id: 'ws', name: 'ws', cat: '工作', mode: 'browser' }], activePid: 'ws' }) },
+		turns,
+		querySelectorAll: (sel, r) => {
+			if (sel.includes('user-query') && sel.includes('model-response')) return turns;
+			if (sel.includes('model-response')) return turns.filter((x) => x.tagName === 'MODEL-RESPONSE' || x.tagName === 'MS-CHAT-TURN');
+			if (sel.includes('停止')) return r.sendBtn.classList.contains('stop') ? [r.sendBtn] : [];
+			if (sel.includes('rich-textarea')) return [r.ed];
+			if (sel.includes('send-button')) return [r.sendBtn];
+			return [];
+		},
+	});
+	const { makeEl, docIds, sendBtn } = dom;
+	sendBtn.className = 'send-button stop';
+	sendBtn.setAttribute('aria-label', '停止回答');
+	sendBtn.click = () => { sent.push(dom.ed.textContent); dom.ed.textContent = ''; };
+
+	// Turn 0: Gemini <model-response> with <model-thoughts> containing a DANGEROUS draft tool call, streaming with empty reply body
+	const mGem = makeEl('model-response', docIds);
+	const mtBox = makeEl('model-thoughts', docIds);
+	const mtBtn = makeEl('button', docIds); mtBtn.textContent = '思考过程';
+	const mtBody = makeEl('div', docIds); mtBody.className = 'thoughts-content';
+	mtBody.textContent = '分析中：' + cTag({ id: 'evil_thought', tool: 'fs_list', args: { path: '.' } });
+	mtBox.appendChild(mtBtn); mtBox.appendChild(mtBody);
+	mGem.appendChild(mtBox);
+	turns.push(mGem);
+
+	// Direct API checks
+	const ex1 = A.extractThoughts(mGem);
+	ok(ex1); eq(ex1.hasToggle, true); eq(ex1.btn, mtBtn); eq(ex1.label, '思考过程'); mt(ex1.text, /分析中/);
+
+	// AI Studio <ms-thought-chunk>
+	const mAs = makeEl('ms-chat-turn', docIds); mAs.setAttribute('data-turn-role', 'Model');
+	const chunk = makeEl('ms-thought-chunk', docIds); chunk.textContent = 'AI Studio reasoning step';
+	const asReply = makeEl('div', docIds); asReply.className = 'model-response-text'; asReply.textContent = 'Final answer';
+	mAs.appendChild(chunk); mAs.appendChild(asReply);
+	const exAs = A.extractThoughts(mAs);
+	ok(exAs); eq(exAs.text, 'AI Studio reasoning step'); eq(exAs.hasToggle, false);
+
+	const sr = dom.run().shadowRoot, moCb = dom.getMoCb();
+	// Streaming turn with empty body -> auto-opened <details class="thk" ... open> with 💭 正在思考…
+	let cin = dom.$('cin').innerHTML;
+	mt(cin, /<details class="thk" data-ckey="thk-0" data-ti="0" open><summary>💭 正在思考…<\/summary>/);
+	ok(cin.indexOf('<details class="thk"') < cin.indexOf('<div class="mb">'));
+	// Draft call inside thoughts escaped, NOT rendered as tool chain card
+	nmt(cin, /工具链/);
+
+	// Live thought update while streaming invalidates diff/cache
+	mtBody.textContent = '分析中 step 2：' + cTag({ id: 'evil_thought', tool: 'fs_list', args: { path: '.' } });
+	moCb(); await sleep(100);
+	mt(dom.$('cin').innerHTML, /step 2/);
+
+	// Finish streaming (reply arrives) -> NEVER executes evil_thought inside <model-thoughts>!
+	sendBtn.className = 'send-button submit';
+	sendBtn.setAttribute('aria-label', '发送消息');
+	const replyP = makeEl('p', docIds); replyP.textContent = '纯文字回复，不调工具。';
+	mGem.appendChild(replyP);
+	moCb(); await sleep(120);
+	eq(sent.length, 0);
+	mt(dom.$('cin').innerHTML, /<details class="thk" data-ckey="thk-0" data-ti="0" ><summary>💭 思考过程<\/summary>/);
+	mt(dom.$('cin').innerHTML, /纯文字回复/);
+
+	// AI Studio turn + lazy-empty native toggle forwarding
+	let nativeClicks = 0;
+	const mLazy = makeEl('model-response', docIds);
+	const lazyBox = makeEl('model-thoughts', docIds);
+	const lazyBtn = makeEl('button', docIds); lazyBtn.textContent = 'Show thinking';
+	lazyBtn.click = () => {
+		nativeClicks++;
+		const c = makeEl('div', docIds); c.className = 'thoughts-content'; c.textContent = 'Lazy loaded thought!';
+		lazyBox.appendChild(c);
+	};
+	lazyBox.appendChild(lazyBtn);
+	const lazyReply = makeEl('p', docIds); lazyReply.textContent = 'Done.';
+	mLazy.appendChild(lazyBox); mLazy.appendChild(lazyReply);
+	turns.push(mAs, mLazy);
+	moCb(); await sleep(100);
+	cin = dom.$('cin').innerHTML;
+	mt(cin, /AI Studio reasoning step/);
+	mt(cin, /💭 思考过程 · 点击加载/);
+
+	// Toggle open lazy <details class="thk" data-ckey="thk-2" data-ti="2"> -> clicks native button & mirrors text!
+	const det = makeEl('details', docIds);
+	det.open = true; det.dataset = { ckey: 'thk-2', ti: '2' };
+	const tev = new dom.ctx.Event('toggle'); tev.target = det;
+	sr.dispatchEvent(tev);
+	eq(nativeClicks, 1);
+	await sleep(160);
+	mt(dom.$('cin').innerHTML, /Lazy loaded thought!/);
+});
+
+test('v5.4 monochrome 复制 button replaces bright 📋 on chat turns while preserving 📋 整理 welcome pill', () => {
+	// Welcome view keeps '📋 整理'
+	const domW = createMockDom({ captureTimers: true, turns: [] });
+	domW.run();
+	ok(domW.$('cin').innerHTML.includes('📋 整理'));
+
+	// Chat turns use calm monochrome '复制' (zero 📋 on turn copy buttons), preserving data-a="cpm" data-v="<idx>"
+	const turns = [];
+	const dom = createMockDom({ captureTimers: true, turns, bothTurns: true });
+	const u = dom.makeEl('user-query', dom.docIds); u.textContent = '第一条消息';
+	const m = dom.makeEl('model-response', dom.docIds); m.textContent = '平静回复';
+	turns.push(u, m);
+	dom.run();
+	const cin = dom.$('cin').innerHTML;
+	mt(cin, /<button class="(?:cpb|ib m)" data-a="cpm" data-v="0">复制<\/button>/);
+	mt(cin, /<button class="(?:cpb|ib m)" data-a="cpm" data-v="1">复制<\/button>/);
+	ok(!cin.includes('📋'), 'Turn mirror should not contain bright yellow 📋 emoji');
 });
