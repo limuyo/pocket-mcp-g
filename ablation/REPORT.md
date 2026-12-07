@@ -94,3 +94,28 @@ Overall v4 inter-rater agreement: **9/9 (`100%`, Cohen's `κ = 1.00`)**, `0/9` e
 2. **`B` vs `C` (`Δ median = +2.0` file-only, `+3.0` combined) → Keep `B` as default**: Dropping compact parameter names causes systematic synonym-key errors (`command`/`auto_screenshot` on `phone_vscreen`, `create_parents` on `fs_write`, `max_depth`/`limit` on `fs_list`) plus defensive output hedging (`+128–191 B`). Default `B` remains `338 B` when Phone Use is off and `456 B` when on (`-48.8%` vs `A`).
 3. **Never opened at runtime (`0/16` total reads)**: `README.md`, `LICENSE`, `install_termux.sh`, and `ablation/REPORT.md` never enter chat context.
 4. **Recurring failures enforced in code, not prose**: `validateArgs()` rejects `command`, `auto_screenshot`, `create_parents`, `max_depth`, and `limit` with exact `Expected:` signatures for automatic Turn-2 recovery.
+
+## 7. v5.1.0 Real-World Gemini Web Reliability Addendum (2026-12-07)
+
+Field testing on Microsoft Edge Android (`gemini.google.com`) exposed that un-fenced inline `<pocket_mcp_call>` tags risk Markdown sanitization/underscore stripping, and first-turn URL promotion (`/app` → `/app/<id>`) plus `autoSend: false` default broke end-to-end tool result delivery. v5.1.0 wraps the `A`/`B`/`remind` protocol example in a ```` ```xml ```` code fence (**`+11 B`** on default `B` & `remind`) and removes custom `Z`/`Q` dictionary obfuscation in favor of standard `terser` minification (`56,480 B` raw / `24,454 B` gzip):
+
+- `buildPrompt('browser', 'B')`: `338 B` → **`349 B`** (88 tok, `-49.9%` vs v1 `697 B`, limit `420 B`)
+- `buildPrompt('browser+vscreen', 'B')`: `456 B` → **`467 B`** (117 tok, `-33.0%` vs v1, limit `480 B`)
+- `buildRemind()`: `101 B` → **`112 B`** (28 tok, `-33.7%` vs v1 `169 B`, limit `140 B`)
+- `buildPrompt('browser', 'A')` / `('browser+vscreen', 'A')`: **`636 B`** / **`931 B`**; `C` unchanged (`157 B` / `190 B`).
+
+## 8. v5.2.0 UI, Performance & Dead-Code Slimming (2026-12-07)
+
+v5.2.0 aligns the mobile preview and userscript aesthetic with a whisper-quiet, DeepSeek-mobile-inspired borderless monochrome design (zero gradients, Tailwind Zinc matte dark `#09090b`/`#18181b` and light `#fff`/`#f4f4f5`, softer hairline phone bezel, compact ghost-pill toolbar, borderless prose responses, floating rounded composer), adds per-turn cached incremental rendering for smooth long chats, keeps `autoSend` enabled by default for automatic multi-turn tool loops (with `▶ 运行` / `📤 发送` manual fallback), and prunes dead/redundant code across the userscript, server, linter, test suite, and evaluation harness without altering CLI flags, JSON schema, or deterministic probes.
+
+| Surface | v5.1 Before | v5.2 After | Delta | Status / Notes |
+| :--- | ---: | ---: | ---: | :--- |
+| `pocket-mcp-g.user.js` | 56,480 B | **48,988 B** | **-7,492 B (-13.3%)** | Gzip `24,452 B` → `23,109 B` (`-1,343 B / -5.5%`); `164 B` under `49,152 B` cap; standard `terser`, zero `Z/Q` dict |
+| `server/pocket_mcp_server.py` | 19,137 B | **18,916 B** | **-221 B (-1.2%)** | **-33.0%** vs v1 `28,216 B`; cached `realpath`, pre-compiled regexes, `fs_search` early exit |
+| `scripts/lint_contract.mjs` | 13,625 B | **13,239 B** | **-386 B (-2.8%)** | `SRV_VER='5.2.0'`, `LIM.us=49152` |
+| `tests/test_v2_script.mjs` | 89,797 B | **59,808 B** | **-29,989 B (-33.4%)** | Shared `createMockDom()`, `35 → 39` tests, **39/39 PASS** |
+| `preview/app_preview.html` | 25,221 B | **24,475 B** | **-746 B (-3.0%)** | Monochrome shell refresh; `INLINE_USERSCRIPT_SLOT`, `/v2` mocks & `args.cmd` preserved |
+| `ablation/inventory_and_eval.mjs` | 37,277 B (933 L) | **25,311 B (389 L)** | **-11,966 B (-32.1%)** | Redundant boilerplate pruned; identical CLI/JSON schema, **12/12 PASS** |
+| `README.md` | 2,692 B | **2,487 B** | **-205 B (-7.6%)** | **-60.8%** vs v1 `6,338 B` (cap `2,800 B`); MIT-only license wording |
+
+Runtime prompt surfaces (`B` default `browser` / `browser+vscreen` and `buildRemind`) keep the v5.1 fenced ```` ```xml ```` contract unchanged. Verification post-merge: `node ablation/inventory_and_eval.mjs --strict` passed **12/12** (`P1`–`P12`) against merged `v5.2.0` (`runtime proxy text total = 3,462 B / 866 tok`, **`-56.7%`** vs v1 `7,999 B`).

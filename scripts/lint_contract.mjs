@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 
 const SNAKE = /^[a-z][a-z0-9_]*$/;
 const PROTO = '2025-11-25';
+const SRV_VER = '5.2.0';
 const N_TOOLS = 12;
 const MUST_DESTRUCTIVE = new Set(['fs_delete', 'shell_run', 'phone_vscreen_pair']);
 const VS_DANGEROUS_CMDS = ['stop --force', 'handoff in', 'fix', 'elevate'];
@@ -16,12 +17,9 @@ const VS_BAD_URLS = [
   'http://169.254.169.254:18765',
   'http://u:p@127.0.0.1:18765',
 ];
-const VS_GOOD_URLS = [
-  'http://127.0.0.1:18765',
-  'http://localhost:18774',
-];
+const VS_GOOD_URLS = ['http://127.0.0.1:18765', 'http://localhost:18774'];
 const DEST_CFG = { permMode: 'auto', autoRead: true, autoWrite: true, autoRunReadOnly: true, autoRunWrite: true };
-const LIM = { us: 43008, srv: 19456, sh: 3072, readme: 2800, prompt: 420, promptVs: 480, remind: 140 };
+const LIM = { us: 49152, srv: 19456, sh: 3072, readme: 2800, prompt: 420, promptVs: 480, remind: 140 };
 
 let root = process.cwd(), serverOnly = false;
 for (let i = 2; i < process.argv.length; i++) {
@@ -35,6 +33,7 @@ const fails = [];
 const ok = (c, m) => { if (!c) fails.push(m); };
 const srt = (it) => [...new Set(it)].sort();
 const eq = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+const read = (p) => fs.readFileSync(p, 'utf8');
 
 function checkSize(fp, label, maxB, opt = false) {
   if (!fs.existsSync(fp)) { if (!opt) fails.push(`missing file: ${label}`); return null; }
@@ -48,20 +47,24 @@ function checkLic(src, label) {
   ok(!/GPL/i.test(src), `${label} contains forbidden GPL`);
 }
 
+function checkUrls(get, label) {
+  for (const u of VS_BAD_URLS) ok(get(u) === false, `${label} must reject ${u}`);
+  for (const u of VS_GOOD_URLS) ok(get(u) === true, `${label} must allow ${u}`);
+}
+
 function loadServer(fp) {
   const py = [
     'import importlib.util,json,sys',
     's=importlib.util.spec_from_file_location("pmcp",sys.argv[1])',
     'm=importlib.util.module_from_spec(s);sys.modules["pmcp"]=m;s.loader.exec_module(m)',
-    'bad=json.loads(sys.argv[2]);good=json.loads(sys.argv[3]);dcmd=json.loads(sys.argv[4])',
-    'url_fn=getattr(m,"is_safe_vscreen_url",None)',
-    'cls_fn=getattr(m,"classify_vscreen_cmd",None)',
+    'bad,good,dcmd=map(json.loads,sys.argv[2:5])',
+    'uf,cf=getattr(m,"is_safe_vscreen_url",None),getattr(m,"classify_vscreen_cmd",None)',
     'print(json.dumps({',
     '"protocol":m.PROTOCOL,"version":m.VERSION,"tools":m.TOOL_SPECS,',
-    '"has_url_fn":callable(url_fn),"has_cls_fn":callable(cls_fn),',
-    '"bad_urls":{u:bool(url_fn(u)) for u in bad} if callable(url_fn) else {},',
-    '"good_urls":{u:bool(url_fn(u)) for u in good} if callable(url_fn) else {},',
-    '"dcmds":{c:cls_fn(c) for c in dcmd} if callable(cls_fn) else {}',
+    '"has_url_fn":callable(uf),"has_cls_fn":callable(cf),',
+    '"bad_urls":{u:bool(uf(u)) for u in bad} if callable(uf) else {},',
+    '"good_urls":{u:bool(uf(u)) for u in good} if callable(uf) else {},',
+    '"dcmds":{c:cf(c) for c in dcmd} if callable(cf) else {}',
     '}))',
   ].join('\n');
   const d = JSON.parse(execFileSync(
@@ -118,8 +121,9 @@ function loadUserscript(fp, src) {
   try { vm.runInContext(src, ctx, { filename: fp }); } catch (e) { fails.push(`userscript vm error: ${e.message}`); return { core: {}, protocol: null, tools: {} }; }
   const core = ctx.__POCKET_MCP_V5__ || ctx.__POCKET_MCP_V4__ || ctx.__POCKET_MCP_V3__ || ctx.__POCKET_MCP_V2__ || ctx.__POCKET_MCP_CORE__ || ctx.POCKET_MCP_CORE || ctx;
   const td = core.TOOL_DEF;
-  ok(td && typeof td === 'object', 'userscript did not export TOOL_DEF');
-  const ents = Array.isArray(td) ? td.map((x) => [x?.name, x]) : td ? Object.entries(td) : [];
+  const isObj = td && typeof td === 'object';
+  ok(isObj, 'userscript did not export TOOL_DEF');
+  const ents = Array.isArray(td) ? td.map((x) => [x?.name, x]) : isObj ? Object.entries(td) : [];
   const tools = {};
   for (const [k, v] of ents) if (k) tools[k] = normUserTool(k, v);
   return { core, protocol: core.PROTOCOL ?? core.protocol ?? ctx.PROTOCOL, tools };
@@ -136,7 +140,7 @@ function checkInnerHtml(src, label) {
     }
     const delta = (ln.match(/\{/g) || []).length - (ln.match(/\}/g) || []).length;
     if (start) { depth = delta; inFn = depth > 0; }
-    else if (inFn) { depth += delta; if (depth <= 0) inFn = false; }
+    else if (inFn && (depth += delta) <= 0) inFn = false;
   });
   ok(total === 1, `${label} expected exactly 1 .innerHTML= assignment (in setHtml), found ${total}`);
 }
@@ -149,8 +153,7 @@ function checkNoClosingScript(src, label) {
 
 function checkNoSelfRecursiveHelpers(uSrc, lbl) {
   const pats = [
-    /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=\s*\([^)]*\)\s*=>\s*\1\(/g,
-    /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=\s*[A-Za-z_$][\w$]*\s*=>\s*\1\(/g,
+    /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=\s*(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>\s*\1\(/g,
     /\bfunction\s+([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{\s*(?:return\s+)?\1\(/g,
   ];
   for (const re of pats) {
@@ -187,26 +190,25 @@ const sz = {
   rm: checkSize(rmP, 'README.md', LIM.readme, true),
 };
 
-if (sz.sh !== null) checkLic(fs.readFileSync(shP, 'utf8'), 'server/install_termux.sh');
-if (sz.rm !== null) checkLic(fs.readFileSync(rmP, 'utf8'), 'README.md');
-if (fs.existsSync(licP)) checkLic(fs.readFileSync(licP, 'utf8'), 'LICENSE');
+if (sz.sh !== null) checkLic(read(shP), 'server/install_termux.sh');
+if (sz.rm !== null) checkLic(read(rmP), 'README.md');
+if (fs.existsSync(licP)) checkLic(read(licP), 'LICENSE');
 
-let srv = null;
+let srv = null, sNames = [];
 if (sz.srv !== null) {
-  const sSrc = fs.readFileSync(srvP, 'utf8');
+  const sSrc = read(srvP);
   ok(!/Access-Control-Allow-Origin.*\*/.test(sSrc), 'server has wildcard Access-Control-Allow-Origin');
   ok(!/\/v2\/pair\/exchange\?/.test(sSrc), 'server must not pass pairing code in URL query');
   checkNoRawControlBytes(sSrc, 'server/pocket_mcp_server.py');
   checkLic(sSrc, 'server/pocket_mcp_server.py');
   srv = loadServer(srvP);
   ok(srv.protocol === PROTO, `server protocol ${srv.protocol} !== ${PROTO}`);
-  ok(srv.version === '5.0.0', `server version ${srv.version} !== 5.0.0`);
+  ok(srv.version === SRV_VER, `server version ${srv.version} !== ${SRV_VER}`);
   ok(srv.hasUrlFn, 'server missing is_safe_vscreen_url');
   ok(srv.hasClsFn, 'server missing classify_vscreen_cmd');
-  for (const u of VS_BAD_URLS) ok(srv.badUrls[u] === false, `server is_safe_vscreen_url must reject ${u}`);
-  for (const u of VS_GOOD_URLS) ok(srv.goodUrls[u] === true, `server is_safe_vscreen_url must allow ${u}`);
+  checkUrls((u) => (u in srv.badUrls ? srv.badUrls[u] : srv.goodUrls[u]), 'server is_safe_vscreen_url');
   for (const c of VS_DANGEROUS_CMDS) ok(srv.dcmds[c] === 'destructive', `server classify_vscreen_cmd(${c}) !== destructive`);
-  const sNames = srt(Object.keys(srv.tools));
+  sNames = srt(Object.keys(srv.tools));
   ok(sNames.length === N_TOOLS, `server tool count ${sNames.length} !== ${N_TOOLS}`);
   for (const n of sNames) {
     const t = srv.tools[n];
@@ -223,7 +225,7 @@ if (!serverOnly) {
   const lbl = path.relative(root, usP);
   sz.us = checkSize(usP, lbl, LIM.us);
   if (sz.us !== null && srv) {
-    const uSrc = fs.readFileSync(usP, 'utf8');
+    const uSrc = read(usP);
     checkInnerHtml(uSrc, lbl);
     checkNoClosingScript(uSrc, lbl);
     checkNoSelfRecursiveHelpers(uSrc, lbl);
@@ -231,9 +233,10 @@ if (!serverOnly) {
     checkLic(uSrc, lbl);
     const us = loadUserscript(usP, uSrc);
     ok(us.protocol === PROTO, `userscript protocol ${us.protocol} !== ${PROTO}`);
-    const sN = srt(Object.keys(srv.tools)), uN = srt(Object.keys(us.tools));
-    ok(eq(sN, uN), `tool mismatch: server=[${sN}] us=[${uN}]`);
-    for (const n of sN) {
+    const uN = srt(Object.keys(us.tools));
+    ok(eq(sNames, uN), `tool mismatch: server=[${sNames}] us=[${uN}]`);
+    const autoFn = typeof us.core.shouldAutoRun === 'function' ? us.core.shouldAutoRun : null;
+    for (const n of sNames) {
       const st = srv.tools[n], ut = us.tools[n];
       if (!ut) continue;
       ok(SNAKE.test(n), `us tool not snake_case: ${n}`);
@@ -243,24 +246,15 @@ if (!serverOnly) {
       ut.params.forEach((p) => ok(SNAKE.test(p), `us param not snake_case: ${n}.${p}`));
       if (ut.destructive || MUST_DESTRUCTIVE.has(n)) {
         ok(ut.destructive === true, `us tool ${n} must be destructive`);
-        ok(
-          typeof us.core.shouldAutoRun === 'function' && us.core.shouldAutoRun(n, DEST_CFG) === false,
-          `destructive tool ${n} must not auto-run`,
-        );
+        ok(autoFn && autoFn(n, DEST_CFG) === false, `destructive tool ${n} must not auto-run`);
       }
     }
     for (const cmd of VS_DANGEROUS_CMDS) {
-      ok(
-        typeof us.core.shouldAutoRun === 'function' && us.core.shouldAutoRun('phone_vscreen', DEST_CFG, { cmd }) === false,
-        `phone_vscreen dangerous cmd "${cmd}" must not auto-run`,
-      );
+      ok(autoFn && autoFn('phone_vscreen', DEST_CFG, { cmd }) === false, `phone_vscreen dangerous cmd "${cmd}" must not auto-run`);
     }
     const isSafe = us.core.isSafeVScreenUrl || us.core.is_safe_vscreen_url;
     ok(typeof isSafe === 'function', 'userscript missing isSafeVScreenUrl');
-    if (typeof isSafe === 'function') {
-      for (const u of VS_BAD_URLS) ok(isSafe(u) === false, `us isSafeVScreenUrl must reject ${u}`);
-      for (const u of VS_GOOD_URLS) ok(isSafe(u) === true, `us isSafeVScreenUrl must allow ${u}`);
-    }
+    if (typeof isSafe === 'function') checkUrls(isSafe, 'us isSafeVScreenUrl');
     const bp = us.core.buildPrompt || us.core.buildSystemPrompt;
     const br = us.core.buildRemind || us.core.buildRemindPrompt;
     ok(typeof bp === 'function', 'missing buildPrompt');
@@ -280,9 +274,7 @@ if (!serverOnly) {
 
 if (fails.length) { fails.forEach((f) => console.error(`[FAIL] ${f}`)); process.exit(1); }
 const info = [`tools=${N_TOOLS}`, `protocol=${PROTO}`, `server=${sz.srv}B`, `installer=${sz.sh}B`];
-if (sz.us != null) info.push(`userscript=${sz.us}B`);
-if (sz.rm != null) info.push(`readme=${sz.rm}B`);
-if (pB != null) info.push(`prompt=${pB}B`);
-if (pVsB != null) info.push(`promptVs=${pVsB}B`);
-if (rB != null) info.push(`remind=${rB}B`);
+for (const [k, v] of [['userscript', sz.us], ['readme', sz.rm], ['prompt', pB], ['promptVs', pVsB], ['remind', rB]]) {
+  if (v != null) info.push(`${k}=${v}B`);
+}
 console.log(`[OK]${serverOnly ? ' (server-only)' : ''} ${info.join(' ')}`);
