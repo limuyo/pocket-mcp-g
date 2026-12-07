@@ -5,16 +5,16 @@ from collections import namedtuple as nt
 from http.server import BaseHTTPRequestHandler as BH,ThreadingHTTPServer as TH
 op=O.path;rp,jn,isf,isd,ex,isl,eu,dn,lx,bn,gs=map(getattr,[op]*11,"realpath join isfile isdir exists islink expanduser dirname lexists basename getsize".split())
 wh,mkd,rc,ty,L,SR,OS,VE,EX,UP=sh.which,O.makedirs,re.compile,type,len,sorted,OSError,ValueError,Exception,up.urlparse
-U,AJ,CT,AU,BR,RD,LH="utf-8","application/json","Content-Type","Authorization","Bearer ","[redacted]","127.0.0.1"
+ST=str;U,AJ,CT,AU,BR,RD,LH="utf-8","application/json","Content-Type","Authorization","Bearer ","[redacted]","127.0.0.1"
 AC="Access-Control-";A=AC+"Allow-";CL,B,I,S,K,Z,N,D="Content-Length","boolean","integer","string",True,False,None,dict
 SH=(("Cache-Control","no-store"),("X-Content-Type-Options","nosniff"));_JH=((CT,AJ+"; charset=utf-8"),)+SH
 _CH=((A+"Methods","GET, POST, OPTIONS"),(A+"Headers",f"{AU}, {CT}, Mcp-Session-Id, MCP-Protocol-Version"),(AC+"Max-Age","600"))
-NAME,VERSION,PROTOCOL="pocket-mcp-g","5.2.2","2025-11-25";CF=f"~/.config/{NAME}/";VTF=CF+"vscreen_token"
-MAX_BODY=MAX_READ_FILE=MB=2<<20;RO=MAX_READ_OUT=32<<10;SF=MAX_SEARCH_FILE=512<<10;SO=MAX_SHELL_OUT=64<<10;ML=10**7;VS_LO,VS_HI,VS_SHOT_MAX=18765,18774,5<<20
+NAME,VERSION,PROTOCOL="pocket-mcp-g","5.3.0","2025-11-25";CF=f"~/.config/{NAME}/";VTF=CF+"vscreen_token"
+MAX_BODY=MAX_READ_FILE=MB=2<<20;RO=MAX_READ_OUT=32<<10;SF=MAX_SEARCH_FILE=512<<10;SO=64<<10;ML=10**7;VS_LO,VS_HI,VS_SHOT_MAX=18765,18774,5<<20
 SKIP={".git","node_modules","__pycache__"};_FS=D(follow_symlinks=0);_VH=(LH,"localhost");SAFE={*_VH,"::1"};ORIG={f"https://{h}.google.com"for h in("gemini","aistudio")}
 LOCAL_ORIGIN_RE,_WS,_SR,_VSR,_TR,_VPF=map(rc,(r"^http://(localhost|127\.0\.0\.1|\[::1\])(?::(\d{1,5}))?$",r"[\s\x00-\x1f\\]",r"^[A-Za-z0-9._-]{1,128}\.(?:jpe?g|png|webp)$",r"\bav[sc]_[A-Za-z0-9._-]{4,}\b",r"^avs_([^_\s]+)_",r"(?i)^vscreen\s+"))
 _VRO,_VDS,_VLS,_NE,_VPM,_TAPI,_T4K=[set(x.split())for x in("status diag apps permissions events tasks guide remembered help look zoom frames","fix elevate reset revoke","sound keep schedule","path query old_text command cmd","me_match matched token_known","battery-status clipboard-get toast","python3 git node rtk")]
-_VS_CACHE={};_DE=(UnicodeDecodeError,js.JSONDecodeError);_TM=D(s=(S,"str"),i=(I,"int"),b=(B,"bool"));_PT={S:str,I:int,B:bool};_Z=r"(?:\s|$|[;&|])";_F=r"-(?:[a-z]+|-[a-z-]+)"
+_VS_CACHE,_RC={},{};_DE=(UnicodeDecodeError,js.JSONDecodeError);_TM=D(s=(S,"str"),i=(I,"int"),b=(B,"bool"));_PT={S:ST,I:int,B:bool};_Z=r"(?:\s|$|[;&|])";_F=r"-(?:[a-z]+|-[a-z-]+)"
 BLOCKED_SHELL=[*map(rc,(r"(?i)--no-preserve-root",rf"(?i)(?:^|[;&|(`\s])rm\s+(?:{_F}\s+)*(?:-[a-z]*r[a-z]*|--recursive)(?:\s+{_F})*\s+(?:/+(?:\*|{_Z})|~(?:/\*|/?{_Z})|\$HOME\b|\$\{{HOME\}})",r"(?i)\bmkfs(?:\.[a-z0-9_+-]+)?\b",r"(?i)\bdd\b[^;&|]*\bif=",r":\(\)\s*\{",rf"\bch(?:mod\b[^;&|]*-[a-zA-Z]*R[^;&|]*\b777\b|own\b[^;&|]*-[a-zA-Z]*R)[^;&|]*\s/+{_Z}",r"(?i)>\s*/dev/(?:(?:[shv]|xv)d[a-z]|nvme\d|mmcblk\d|block/)"))]
 class ToolError(EX):pass
 class BadArgsError(ToolError):pass
@@ -26,8 +26,11 @@ def _die(m):raise TE(m)
 en=lambda s:s.encode(U);J=lambda d:js.dumps(d,ensure_ascii=0,separators=(",",":"));_tapi=lambda:any(wh("termux-"+c)for c in _TAPI)
 _dec=lambda b:(b or b"").decode(U,"replace");_cl=lambda v,d,l,h:d if v is N else max(l,min(h,v))
 _ok=lambda i,r:D(jsonrpc="2.0",id=i,result=r);_err=lambda i,c,m:D(jsonrpc="2.0",id=i,error=D(code=c,message=m))
-_sr=lambda c,a,k="path",d=N:(r:=rp(c.root),resolve_safe_path(r,a[k]if d is N else(a.get(k)or d)))
-_ssh=lambda n:ty(n)is str and".."not in n and bool(_SR.fullmatch(n));_vtf=lambda c:eu(c.vscreen_token_file);_tid=lambda t:m[1]if(m:=_TR.match(t or""))else""
+def _rr(r):
+ if r not in _RC:_RC[r]=rp(r)
+ return _RC[r]
+_sr=lambda c,a,k="path",d=N:(r:=_rr(c.root),resolve_safe_path(r,a[k]if d is N else(a.get(k)or d)))
+_ssh=lambda n:ty(n)is ST and".."not in n and _SR.fullmatch(n);_vtf=lambda c:eu(c.vscreen_token_file);_tid=lambda t:m[1]if(m:=_TR.match(t or""))else""
 def _jld(b):
  try:return d if ty(d:=js.loads(b.decode(U)))is D else N
  except _DE:return N
@@ -47,7 +50,7 @@ def _rf(p):
  with O.fdopen(O.open(p,O.O_RDONLY|getattr(O,"O_NOFOLLOW",0)),"r",encoding=U)as f:return f.read().strip()
 allowed_origin=lambda o:o if o and(o in ORIG or((m:=LOCAL_ORIGIN_RE.match(o))and(not m[2]or 1<=int(m[2])<=65535)))else N
 def is_safe_vscreen_url(u,b=0):
- if ty(u)is not str or not u or _WS.search(u):return Z
+ if ty(u)is not ST or not u or _WS.search(u):return Z
  p=UP(u)
  try:q=p.port
  except VE:return Z
@@ -55,7 +58,7 @@ def is_safe_vscreen_url(u,b=0):
 _su=is_safe_vscreen_url
 def _vb(u):_su(u,1)or _die("url");p=UP(u);return f"http://{p.hostname}:{p.port}"
 def classify_vscreen_cmd(c):
- if not(t:=_VPF.sub("",c.strip(),1).lower().split()if ty(c)is str else[]):return"write"
+ if not(t:=_VPF.sub("",c.strip(),1).lower().split()if ty(c)is ST else[]):return"write"
  h,*r=t;f=r[0]if r else""
  return"destructive"if h in _VDS or(h=="stop"and("-f"in r or"--force"in r))or(h=="handoff"and f=="in")else"readOnly"if h in _VRO or(h=="act"and not f)or(h in _VLS and f in("","list"))or(h=="note"and f in("","list","show"))or(h=="task"and"cancel"not in r)else"write"
 def _vss(s,*x):
@@ -68,7 +71,7 @@ def _vr(u,m="GET",d=N,h=N,o=5,l=MB,e=""):
   with _VO.open(q,timeout=o)as r:return g(r)
  except ue.HTTPError as x:
   with x:return g(x)
- except(ue.URLError,OS)as x:_die(_vss(str(x),e))
+ except(ue.URLError,OS)as x:_die(_vss(ST(x),e))
 def _vp(b,t=""):
  try:s,_,r,v=_vr(f"{b}/v2/ping"+(f"?me={up.quote(i,'')}&n={sc.token_hex(4)}"if(i:=_tid(t))else""),o=.4,l=65536);return N if s!=200 or v else _jld(r)
  except TE:return N
@@ -89,7 +92,7 @@ def _vpg(c,t,v=""):b,g=_vd(c,t,v);return D(ok=g is not N,url=b,paired=bool(t),pi
 def _vs(d):
  m,s,o=d.get("images"),d.get("screen"),[]
  for x in(*(m if ty(m)is list else()),s.get("image")if ty(s)is D else""):
-  u=x if ty(x)is str else(x.get("url")or x.get("src")or""if ty(x)is D else"")
+  u=x if ty(x)is ST else(x.get("url")or x.get("src")or""if ty(x)is D else"")
   if _su(u)and(p:=UP(u).path).startswith("/v2/shot/")and _ssh(n:=p[9:])and n not in o:o.append(n)
   if L(o)==4:break
  return o
@@ -99,8 +102,8 @@ def _in(r,c):
  except VE:return Z
 _rl=lambda r,t:op.relpath(t,r).replace(O.sep,"/")
 def resolve_safe_path(r,x,l=0):
- (ty(x)is not str or not x or"\x00"in x)and _die("bad");(op.isabs(x)or x[0]in"/\\"or op.splitdrive(x)[0])and _die("abs")
- ".."in(s:=x.replace("\\","/").split("/"))and _die("..");c=[p for p in s if p not in("",".")];y=rp(r);j=q=jn(y,*c)if c else y
+ (ty(x)is not ST or not x or"\x00"in x)and _die("bad");(op.isabs(x)or x[0]in"/\\"or op.splitdrive(x)[0])and _die("abs")
+ ".."in(s:=x.replace("\\","/").split("/"))and _die("..");c=[p for p in s if p and p!="."];y=_rr(r);j=q=jn(y,*c)if c else y
  while not lx(q)and(p:=dn(q))!=q:q=p
  _in(y,rp(q))or _die("symlink");t=rp(j);_in(y,t)or _die("out")
  return t if not l else(y,y)if not c else((t,jn(a,c[-1]))if _in(y,a:=rp(jn(y,*c[:-1]))if L(c)>1 else y)else _die("out"))
@@ -127,10 +130,10 @@ def _t0(c,a):
  g=a.get;r,b=_sr(c,a,"path",".");isd(b)or _die("dir");d,m,o=_cl(g("depth"),2,1,8),_cl(g("max_entries"),200,1,1000),[]
  def w(u,l):
   try:z=SR(O.scandir(u),key=lambda e:(not e.is_dir(**_FS),e.name.lower()))
-  except PermissionError:return
+  except OS:return
   for e in z:
-   if e.name in SKIP or not _in(r,rp(p:=e.path)):continue
-   i=e.is_dir(**_FS);o.append(_rl(r,p)+("/"if i else""))
+   if e.name in SKIP or(e.is_symlink()and not _in(r,rp(e.path))):continue
+   i=e.is_dir(**_FS);o.append(_rl(r,p:=e.path)+("/"if i else""))
    if L(o)<m and i and l<d:w(p,l+1)
    if L(o)>=m:return
  w(b,1);L(o)>=m and o.append(f"...[truncated at {m}]");return"\n".join(o)or"(empty)"
@@ -139,9 +142,10 @@ def _t1(c,a):
  if e<s:raise _bad("fs_read","end_line must be >= start_line")
  l=_rd(_sr(c,a)[1],MB).splitlines();return _tr("\n".join(x),RO)if(x:=[f"L{i}: {l[i-1]}"for i in range(s,min(e,L(l))+1)])else f"(no lines; total {L(l)} lines)"
 def _t2(c,a):
- g=a.get;rr,b=_sr(c,a,"path",".");ex(b)or _die("m");m=_cl(g("max_results"),50,1,500);f=(lambda s:s)if g("case_sensitive")else str.lower;q,h=f(a["query"]),[];ad=lambda x:(h.append(x),L(h)>=m)[1]
+ g=a.get;rr,b=_sr(c,a,"path",".");ex(b)or _die("m");m=_cl(g("max_results"),50,1,500);f=(lambda s:s)if g("case_sensitive")else ST.lower;q,h=f(a["query"]),[];ad=lambda x:(h.append(x),L(h)>=m)[1]
  def v(p):
-  if L(h)>=m or not _in(rr,r:=rp(p)):return
+  if L(h)>=m or((l:=isl(p))and not _in(rr,r:=rp(p))):return
+  l or(r:=p)
   k=_rl(rr,p)
   if(q in f(bn(p))and ad(f"[name] {k}"))or not isf(r):return
   try:
@@ -155,7 +159,7 @@ def _t2(c,a):
  elif isd(b):
   for u,ds,fs in O.walk(b):
    if L(h)>=m:break
-   ds[:]=SR(d for d in ds if d not in SKIP and _in(rr,rp(jn(u,d))))
+   ds[:]=SR(d for d in ds if d not in SKIP and(not isl(p:=jn(u,d))or _in(rr,rp(p))))
    for d in ds:
     if L(h)>=m or(q in f(d)and ad(f"[name] {_rl(rr,jn(u,d))}/")):break
    for y in SR(fs):
@@ -174,7 +178,7 @@ def _t6(c,a):
  _wr(c,t,en(x.replace(o,w,-1 if r else 1)),rr);return f"Patched {_rl(rr,t)} ({n if r else 1} replacement(s))"
 def _t7(c,a):r,t=_sr(c,a);ex(t)and not isd(t)and _die("d");mkd(t,exist_ok=1);return f"Created {_rl(r,t)}"
 def _t8(c,a):
- rr=rp(c.root);r,f=resolve_safe_path(rr,a["path"],1);rr in(r,f)and _die("r");lx(f)or _die("m");k=_rl(rr,f)
+ rr=_rr(c.root);r,f=resolve_safe_path(rr,a["path"],1);rr in(r,f)and _die("r");lx(f)or _die("m");k=_rl(rr,f)
  if isd(f)and not isl(f):O.listdir(f)and _die("ne");O.rmdir(f);return f"Deleted {k}/"
  O.unlink(f);return f"Deleted {k}"
 def _t9(c,a):
@@ -189,7 +193,7 @@ def _t10(c,a):
  except TE:c.vscreen_url or _VS_CACHE.pop(k,0);raise
  v and _die(">2M")
  if not(d:=_jld(r)):return _vss(_dec(r),t),s>=400
- g=d.get;x=_vss(str(d["text"]if ty(g("text"))is str else g("error")or J(d)),t);ok=g("ok")is not Z and s<400
+ g=d.get;x=_vss(ST(d["text"]if ty(g("text"))is ST else g("error")or J(d)),t);ok=g("ok")is not Z and s<400
  if not ok:x+=f"\n[code={g('code')or s} next={g('next')or''}]"
  if a.get("attach_shot")is not Z and(q:=_vs(d)):x+=f"\n[vscreen_shots: {','.join(q)}]"
  return x.lstrip("\n"),not ok
@@ -197,8 +201,8 @@ def _t11(c,a):
  u,d,i=((a.get(k)or"").strip()for k in("url","code","token"));y=_vb(u)if u else"";k=_vtf(c)
  if d:
   d[:4]=="avc_"or _die("avc_");b=y or _vd(c)[0]or _die("u");s,_,r,v=_vr(b+"/v2/pair/exchange","POST",en(J(D(code=d))),{CT:AJ},10,65536,d)
-  j=N if v else _jld(r);g=j.get if j else lambda*_:N;z=g("token");z=z.strip()if ty(z)is str else""
-  if not j or s>=400 or g("ok")is Z or not z:return"Error: "+_vss(str(g("error")or g("code")or s),d,z),K
+  j=N if v else _jld(r);g=j.get if j else lambda*_:N;z=g("token");z=z.strip()if ty(z)is ST else""
+  if not j or s>=400 or g("ok")is Z or not z:return"Error: "+_vss(ST(g("error")or g("code")or s),d,z),K
   _wt(k,z);_VS_CACHE[k]=b;return _vss(J(D(ok=K,paired=K,url=b,token_id=g("token_id")or g("id")or _tid(z),level=g("level")or g("scope")or"")),d,z)
  i and _wt(k,i);t=i or _rf(k);r=_vpg(c,t,y)
  if w:=y if y and not i else r["url"]if i else"":_VS_CACHE[k]=w
@@ -213,15 +217,15 @@ for _i,_w in enumerate("fs_list 10 path=.,depth:i=2,max_entries:i=200|fs_read 10
  _s=D(type="object",properties=_p,**(D(required=_q)if _q else{}));TOOL_SPECS.append(D(name=_n,description=_n,readOnly=_f[0]=="1",destructive=_f[1]=="1",inputSchema=_s));TOOL_MAP[_n]=globals()[f"_t{_i}"];_SM[_n]=_s;_SIG[_n]=f"{_n}({', '.join(_g)})"
 def dispatch_rpc(c,q):
  i,m=q.get("id"),q.get("method")
- if q.get("jsonrpc")!="2.0"or ty(m)is not str:return 400,_err(N,-32600,"req")
- if"id"not in q and m.startswith("notifications/"):return 202,N
+ if q.get("jsonrpc")!="2.0"or ty(m)is not ST:return 400,_err(N,-32600,"req")
+ if"id"not in q and m[:14]=="notifications/":return 202,N
  if m=="initialize":return 200,_ok(i,D(protocolVersion=PROTOCOL,capabilities=D(tools={}),serverInfo=D(name=NAME,version=VERSION)))
  if m=="tools/list":return 200,_ok(i,D(tools=TOOL_SPECS))
  if m!="tools/call":return 200,_err(i,-32601,m)
  p=q.get("params")
- if ty(p)is not D or ty(n:=p.get("name"))is not str or ty(a:={}if p.get("arguments")is N else p["arguments"])is not D or not(f:=TOOL_MAP.get(n)):return 200,_err(i,-32602,"p")
+ if ty(p)is not D or ty(n:=p.get("name"))is not ST or ty(a:={}if p.get("arguments")is N else p["arguments"])is not D or not(f:=TOOL_MAP.get(n)):return 200,_err(i,-32602,"p")
  try:_val(n,a);r=f(c,a);x,e=r if ty(r)is tuple else(r,Z)
- except BadArgsError as y:x,e=str(y),K
+ except BadArgsError as y:x,e=ST(y),K
  except(TE,VE,OS)as y:x,e=f"Error: {y}",K
  return 200,_ok(i,D(content=[D(type="text",text=x)],isError=e))
 class PocketMCPServer(TH):
@@ -231,12 +235,12 @@ class PocketMCPHandler(BH):
  protocol_version="HTTP/1.1"
  log_message=lambda s,f,*a:sys.stderr.write(f"[{NAME}] {f%a}\n")
  _au=lambda s:L(p:=s.headers.get(AU,"").split(" ",1))==2 and p[0].lower()=="bearer"and hmac.compare_digest(en(p[1]),en(s.server.config.token))
- _e=lambda s,t,l=0:s._js(t,D(error=str(t)),l)
+ _e=lambda s,t,l=0:s._js(t,D(error=ST(t)),l)
  def _tx(s,t,b=b"",h=(),l=0,c=1):
   s.send_response(t);w=s.send_header
   if c and(o:=allowed_origin(s.headers.get("Origin"))):w(A+"Origin",o);w("Vary","Origin")
   for k,v in h:w(k,v)
-  w(CL,str(L(b)))
+  w(CL,ST(L(b)))
   if l:s.close_connection=K;w("Connection","close")
   s.end_headers();b and s.wfile.write(b)
  _js=lambda s,t,d,l=0:s._tx(t,en(J(d)),_JH,l)
@@ -247,11 +251,11 @@ class PocketMCPHandler(BH):
  def do_GET(s):
   p,c,e=UP(s.path).path,s.server.config,s._e
   if p=="/health":return s._js(200,D(ok=K,name=NAME,version=VERSION,protocol=PROTOCOL,root_name=bn(c.root.rstrip(O.sep))or O.sep,shell_enabled=c.enable_shell,termux_api=_tapi(),rtk=bool(wh("rtk")),vscreen_relay=K))
-  if p.startswith("/vscreen/"):
+  if p[:9]=="/vscreen/":
    if not s._au():return e(401,1)
    t=_rf(_vtf(c))
    if p=="/vscreen/ping":return s._js(200,_vpg(c,t))
-   if p.startswith("/vscreen/shot/"):
+   if p[:14]=="/vscreen/shot/":
     if not _ssh(n:=p[14:]):return e(400)
     if not t:return e(503)
     if not(b:=_vu(c,t)):return e(502)
@@ -260,7 +264,7 @@ class PocketMCPHandler(BH):
     return e(413,1)if v else s._tx(200,r,((CT,y or"image/jpeg"),)+SH)if u==200 else e(u if 400<=u<600 else 502)
   e(404)
  def do_POST(s):
-  e=lambda t,c,l=0:s._js(t,_err(N,c,str(t)),l)
+  e=lambda t,c,l=0:s._js(t,_err(N,c,ST(t)),l)
   if UP(s.path).path!="/mcp":return s._e(404,1)
   if not s._au():return e(401,-32001,1)
   try:n=int(s.headers.get(CL,"-1"))
@@ -281,8 +285,7 @@ def main(v=N):
   for x in it:
    k,*w=x[2:].split("=",1)
    if x[:2]!="--"or k not in a:return e(f"Bad arg: {x}")
-   if ty(a[k])is bool:a[k]=K
-   else:q=w[0]if w else next(it);a[k]=int(q)if k=="port"else q
+   a[k]=K if ty(a[k])is bool else(int if k=="port"else ST)(w[0]if w else next(it))
  except(StopIteration,VE):return e("Bad arg")
  h,pt,rt,tk,f,vu,vf,es,bk,ub=a.values()
  if h.strip().lower()not in SAFE and not ub:return e(f"Refusing '{h}'")

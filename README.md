@@ -1,13 +1,10 @@
-# PocketMCP-G v5.2.2
+# PocketMCP-G v5.3.0
 
-免 Root 安卓让 Gemini / AI Studio **管理本机文件 + 后台副屏操控任意 App**（Clean-Room MIT 适配 [agent-vscreen](https://github.com/kilolonion/agent-vscreen)）。单文件油猴脚本 `pocket-mcp-g.user.js`，零 Termux 直连目录。
-
-- **极简 UI & 性能**：DeepSeek 风格无边框黑白移动界面（零渐变暗/亮色）、按轮次缓存增量渲染。
-- **自动多轮**：默认 `autoSend` 自动连发，卡片 **`▶ 运行`** / 待回传栏 **`📤 发送`** 手动兜底。
+免 Root 安卓在 Gemini / AI Studio **管理本机文件 + 后台副屏控 App**（Clean-Room MIT 适配 [agent-vscreen](https://github.com/kilolonion/agent-vscreen)）。单文件 `pocket-mcp-g.user.js`，零 Termux 直连目录；无边框黑白 UI 增量渲染，默认 `autoSend` 连发（`▶ 运行` / `📤 发送` 手动兜底）。
 
 ## 浏览器前提
 
-官方安卓 Chrome 不支持扩展，请装 **Tampermonkey**：
+安卓 Chrome 不支持扩展，请装 **Tampermonkey**：
 
 | 浏览器 | 直连目录 | 说明 |
 | :--- | :---: | :--- |
@@ -18,15 +15,15 @@
 
 ## 3 步上手
 
-1. 装 **Tampermonkey**，导入启用 `pocket-mcp-g.user.js`（已配 `@updateURL`/`@downloadURL`，支持 **设置 › 检查更新** 在线检查/下载更新）。
+1. 装 **Tampermonkey**，导入启用 `pocket-mcp-g.user.js`（含 `@updateURL`/`@downloadURL`，支持 **设置 › 检查更新**）。
 2. 打开 Gemini / AI Studio，点悬浮 `📂` 连文件夹或副屏。
 3. 直接对话读写文件/控副屏，按需点 `▶ 运行` / `📤 发送`。
 
 ## Phone Use（Agent-VScreen 后台副屏）
 
-装 [Agent-VScreen](https://github.com/kilolonion/agent-vscreen)（Android 11+，Shizuku 免 Root/Root）→ **接入 › 新建接入** 复制 10 分钟接入码 `avc_...` → 粘贴进侧栏 `📱 副屏` 兑换，截图自动附加对话。
+装 [Agent-VScreen](https://github.com/kilolonion/agent-vscreen)（Android 11+，Shizuku）→ **接入 › 新建接入** 复制 `avc_...` → 侧栏 `📱 副屏` 兑换，截图自动附对话。
 
-> **`403 BROWSER_REFUSED`**：遇 `Origin` 拒收时启动 `server/pocket_mcp_server.py`，走零 `Origin` 本地回环中继（`127.0.0.1:18765..18774`）。
+> **`403 BROWSER_REFUSED`**：`Origin` 拒收时运行 `server/pocket_mcp_server.py` 走本地回环中继（`127.0.0.1:18765..18774`）。
 
 ## 全盘文件 + 2 档权限
 
@@ -47,4 +44,4 @@ node --test tests/*.mjs
 python3 -B -m unittest discover -s tests -v
 ```
 
-详见 [消融报告](ablation/REPORT.md)。MIT License © 2026 PocketMCP-G Contributors（见 `LICENSE`）。
+详见 [消融报告](ablation/REPORT.md) · MIT License © 2026 PocketMCP-G（见 `LICENSE`）。

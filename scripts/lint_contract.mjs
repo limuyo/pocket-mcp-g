@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 
 const SNAKE = /^[a-z][a-z0-9_]*$/;
 const PROTO = '2025-11-25';
-const SRV_VER = '5.2.2';
+const SRV_VER = '5.3.0';
 const N_TOOLS = 12;
 const MUST_DESTRUCTIVE = new Set(['fs_delete', 'shell_run', 'phone_vscreen_pair']);
 const VS_DANGEROUS_CMDS = ['stop --force', 'handoff in', 'fix', 'elevate'];
@@ -19,7 +19,7 @@ const VS_BAD_URLS = [
 ];
 const VS_GOOD_URLS = ['http://127.0.0.1:18765', 'http://localhost:18774'];
 const DEST_CFG = { permMode: 'auto', autoRead: true, autoWrite: true, autoRunReadOnly: true, autoRunWrite: true };
-const LIM = { us: 51200, srv: 19456, sh: 3072, readme: 2800, prompt: 500, promptVs: 620, remind: 140 };
+const LIM = { us: 50176, srv: 19456, sh: 3072, readme: 2800, prompt: 500, promptVs: 620, remind: 140 };
 
 let root = process.cwd(), serverOnly = false;
 for (let i = 2; i < process.argv.length; i++) {
@@ -230,6 +230,7 @@ if (!serverOnly) {
     checkNoClosingScript(uSrc, lbl);
     checkNoSelfRecursiveHelpers(uSrc, lbl);
     checkNoRawControlBytes(uSrc, lbl);
+    ok(!/<svg\b/i.test(uSrc), `${lbl} contains forbidden <svg> bloat`);
     checkLic(uSrc, lbl);
     const us = loadUserscript(usP, uSrc);
     ok(us.protocol === PROTO, `userscript protocol ${us.protocol} !== ${PROTO}`);
