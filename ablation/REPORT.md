@@ -193,3 +193,24 @@ Two representative real tasks (10-pt rubric, zero parameter names leaked):
 2. **`A` vs `B` (`Δ median = +1.0 < 2.0`) → PRUNE `A`**: Drop verbose `:str/:int/:bool` types and prose rules from the default prompt.
 3. **Surgical `+11 B` failure-mode fix**: `B` lost 1 point on `3/3` runs solely because it lacked an explicit `xml fence;` instruction (relying only on a fenced example). Added `xml fence;` to `B` (`427 → 438 B` `browser`, `573 → 584 B` `browser+vscreen`) and locked it with a unit-test assertion in `tests/test_v2_script.mjs`.
 4. **Code lint over prose**: Enforced zero `<svg>` tags permanently via `scripts/lint_contract.mjs` (`!/<svg\b/i`), not prompt prose.
+
+## 10. v5.4.0 Real-Device UX, Instant Auto-Run, Thinking Viewer & 10× I/O Optimization (2026-12-08)
+
+Field validation on Microsoft Edge Android (`gemini.google.com`) against `v5.3.0` identified empty user-message bubbles (caused by mobile Gemini wrapping `<div class="query-text"><p class="query-text-line">...</p></div>` inside `<button type="button">`), delayed execution when toggling `⚡ 无需审批` after calls had already appeared, hidden native `<model-thoughts>` reasoning blocks, and sequential directory-walk overhead on large storage trees. `v5.4.0` addresses all four areas under Clean-Room MIT with zero new runtime tool names and no prose expansion inside the default system prompt:
+
+1. **Real-Device Edge Android UX & Calm Zero-SVG Monochrome Polish**: Recovers user-turn text from button-wrapped `<user-query><button type="button"><div class="query-text"><p class="query-text-line">...</p></div></button></user-query>` structures while keeping the borderless zero-`<svg>` monochrome design (`!/<svg\b/i` lint gate preserved).
+2. **Instant `⚡ 无需审批` Auto-Run**: Switching `permMode` to auto immediately executes queued and newly arriving eligible tool calls/chains across `autoSend` loops, removing the extra manual click after opting in. Mandatory `StrongConfirm` / non-auto-run protection remains intact on every destructive action.
+3. **Collapsible `<model-thoughts>` Thinking Viewer**: Parses native Gemini `<model-thoughts>` containers (`.thoughts-header-button` + `.thoughts-content`) directly before `<message-content>` into a compact collapsible `💭 思考过程` viewer so reasoning stays inspectable without crowding mobile prose. Both `<model-thoughts>` and the Edge Android button-wrapped `<user-query>` structure are reproduced in `preview/app_preview.html` (initial conversation and the 3-step `工具链(3步)` demo).
+4. **10× I/O Optimization & Single-Turn Multi-Call Batching**: Parallelizes `fs_list` and `fs_search` using a bounded BrowserFS concurrency pool in `pocket-mcp-g.user.js` and `os.scandir` traversal fast paths in `server/pocket_mcp_server.py` (preserving cached root resolution and full `realpath` symlink-escape checks), paired with single-turn multi-call batch execution to minimize model round-trips.
+
+### Safety Invariants & Automated Budgets
+
+| Invariant / Surface | Enforcement Gate | Scope & Budget |
+| :--- | :--- | :--- |
+| Destructive tool & VScreen command gating | `scripts/lint_contract.mjs`, `ablation/inventory_and_eval.mjs` (`P7`–`P11`) | `shouldAutoRun()` always `false` for `fs_delete`, `shell_run`, `phone_vscreen_pair`, and `stop --force`, `handoff in`, `fix`, `elevate` |
+| Anti-SSRF, redirect & pairing secrecy | `scripts/lint_contract.mjs`, `ablation/inventory_and_eval.mjs` (`P12`) | Loopback `http://127.0.0.1\|localhost:18765..18774` only (no userinfo), zero redirects, JSON-body `/v2/pair/exchange` |
+| 12-tool SSOT, `snake_case` & arg validation | `scripts/lint_contract.mjs`, `ablation/inventory_and_eval.mjs` (`P1`–`P6`) | Exact parity on Protocol `2025-11-25`; strict `validateArgs()` rejection with `Expected:` hints |
+| Userscript & server hygiene | `scripts/lint_contract.mjs` | Zero `<svg>`, single `.innerHTML=` in `setHtml`, zero literal `</script>`, zero self-recursive helpers, zero raw control bytes, Clean-Room MIT |
+| Runtime code & prompt caps | `scripts/lint_contract.mjs` (`LIM`), `ablation/inventory_and_eval.mjs --strict` | Final merged sizes audited against `LIM.us`, `LIM.srv`, `LIM.sh`, `LIM.prompt` (`<= 500 B`), `LIM.promptVs` (`<= 620 B`), `LIM.remind` (`<= 140 B`) |
+| `README.md` | `scripts/lint_contract.mjs` (`LIM.readme <= 2,800 B`) | **2,420 B** (`+108 B` vs v5.3.0; **-61.8%** vs v1 `6,338 B`; never runtime-loaded) |
+| `preview/app_preview.html` | Hard cap `<= 25,600 B` + `node --check` | **25,501 B** (`+917 B` vs v5.3.0; inline B&W SVG favicon, `INLINE_USERSCRIPT_SLOT`, `/v2` Agent-VScreen mock, `<model-thoughts>` & button-wrapped `<user-query>`) |
