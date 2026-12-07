@@ -9,7 +9,7 @@ U,AJ,CT,AU,BR,RD,LH="utf-8","application/json","Content-Type","Authorization","B
 AC="Access-Control-";A=AC+"Allow-";CL,B,I,S,K,Z,N,D="Content-Length","boolean","integer","string",True,False,None,dict
 SH=(("Cache-Control","no-store"),("X-Content-Type-Options","nosniff"));_JH=((CT,AJ+"; charset=utf-8"),)+SH
 _CH=((A+"Methods","GET, POST, OPTIONS"),(A+"Headers",f"{AU}, {CT}, Mcp-Session-Id, MCP-Protocol-Version"),(AC+"Max-Age","600"))
-NAME,VERSION,PROTOCOL="pocket-mcp-g","5.2.0","2025-11-25";CF=f"~/.config/{NAME}/";VTF=CF+"vscreen_token"
+NAME,VERSION,PROTOCOL="pocket-mcp-g","5.2.2","2025-11-25";CF=f"~/.config/{NAME}/";VTF=CF+"vscreen_token"
 MAX_BODY=MAX_READ_FILE=MB=2<<20;RO=MAX_READ_OUT=32<<10;SF=MAX_SEARCH_FILE=512<<10;SO=MAX_SHELL_OUT=64<<10;ML=10**7;VS_LO,VS_HI,VS_SHOT_MAX=18765,18774,5<<20
 SKIP={".git","node_modules","__pycache__"};_FS=D(follow_symlinks=0);_VH=(LH,"localhost");SAFE={*_VH,"::1"};ORIG={f"https://{h}.google.com"for h in("gemini","aistudio")}
 LOCAL_ORIGIN_RE,_WS,_SR,_VSR,_TR,_VPF=map(rc,(r"^http://(localhost|127\.0\.0\.1|\[::1\])(?::(\d{1,5}))?$",r"[\s\x00-\x1f\\]",r"^[A-Za-z0-9._-]{1,128}\.(?:jpe?g|png|webp)$",r"\bav[sc]_[A-Za-z0-9._-]{4,}\b",r"^avs_([^_\s]+)_",r"(?i)^vscreen\s+"))

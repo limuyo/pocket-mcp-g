@@ -1,4 +1,4 @@
-# PocketMCP-G v5.2
+# PocketMCP-G v5.2.2
 
 免 Root 安卓让 Gemini / AI Studio **管理本机文件 + 后台副屏操控任意 App**（Clean-Room MIT 适配 [agent-vscreen](https://github.com/kilolonion/agent-vscreen)）。单文件油猴脚本 `pocket-mcp-g.user.js`，零 Termux 直连目录。
 
@@ -18,7 +18,7 @@
 
 ## 3 步上手
 
-1. 装 **Tampermonkey**，导入启用 `pocket-mcp-g.user.js`。
+1. 装 **Tampermonkey**，导入启用 `pocket-mcp-g.user.js`（已配 `@updateURL`/`@downloadURL`，支持 **设置 › 检查更新** 在线检查/下载更新）。
 2. 打开 Gemini / AI Studio，点悬浮 `📂` 连文件夹或副屏。
 3. 直接对话读写文件/控副屏，按需点 `▶ 运行` / `📤 发送`。
 

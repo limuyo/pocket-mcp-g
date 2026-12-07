@@ -118,4 +118,9 @@ v5.2.0 aligns the mobile preview and userscript aesthetic with a whisper-quiet, 
 | `ablation/inventory_and_eval.mjs` | 37,277 B (933 L) | **25,311 B (389 L)** | **-11,966 B (-32.1%)** | Redundant boilerplate pruned; identical CLI/JSON schema, **12/12 PASS** |
 | `README.md` | 2,692 B | **2,487 B** | **-205 B (-7.6%)** | **-60.8%** vs v1 `6,338 B` (cap `2,800 B`); MIT-only license wording |
 
-Runtime prompt surfaces (`B` default `browser` / `browser+vscreen` and `buildRemind`) keep the v5.1 fenced ```` ```xml ```` contract unchanged. Verification post-merge: `node ablation/inventory_and_eval.mjs --strict` passed **12/12** (`P1`–`P12`) against merged `v5.2.0` (`runtime proxy text total = 3,462 B / 866 tok`, **`-56.7%`** vs v1 `7,999 B`).
+Runtime prompt surfaces (`B` default `browser` / `browser+vscreen` and `buildRemind`) keep the v5.1 fenced ```` ```xml ```` contract unchanged. Verified post-merge: `node ablation/inventory_and_eval.mjs --strict` passed **12/12** (`P1`–`P12`) against merged `v5.2.0` (`runtime proxy text total = 3,462 B / 866 tok`, **`-56.7%`** vs v1 `7,999 B`).
+
+**v5.2.2 Hotfix Note (2026-12-07)**:
+- **Online Update Check (`@updateURL`/`@downloadURL` + `检查更新` button)**: Added Tampermonkey `@updateURL`/`@downloadURL` metadata and an in-panel `检查更新` button in **设置** to check for and download newer releases online.
+- **Bridge-Active / Anti-Refusal Prompt Addition**: Added explicit bridge-active framing in `buildPrompt()` so Gemini invokes `fs_list` / `phone_vscreen` on connection checks (e.g. `"你好，你连上我的手机了吗"`) instead of refusing local access; exact `v5.2.1` prompt bytes pending post-merge measurement.
+- **`/app` -> `/app/<id>` `pa = 0` Race Fix & Preview Sync**: Fixed the first-turn URL promotion race where `pa` stayed `0` across `/app` -> `/app/<id>` navigation, and synced `README.md` + `preview/app_preview.html` to `v5.2.1`; exact `v5.2.1` userscript bytes pending post-merge build.
