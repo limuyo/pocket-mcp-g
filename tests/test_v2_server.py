@@ -248,7 +248,7 @@ class TestPocketMCPServerV2(unittest.TestCase):
     def test_metadata_and_specs_contract(self):
         self.assertEqual(srv.PROTOCOL, "2025-11-25")
         self.assertEqual(srv.NAME, "pocket-mcp-g")
-        self.assertEqual(srv.VERSION, "5.3.0")
+        self.assertEqual(srv.VERSION, "5.4.0")
         self.assertEqual(len(srv.TOOL_SPECS), 12)
         expected_tiers = {
             "fs_list": (True, False), "fs_read": (True, False), "fs_search": (True, False),
@@ -282,7 +282,7 @@ class TestPocketMCPServerV2(unittest.TestCase):
         )
         self.assertTrue(data["ok"])
         self.assertTrue(data["vscreen_relay"])
-        self.assertEqual(data["version"], "5.3.0")
+        self.assertEqual(data["version"], "5.4.0")
         self.assertEqual(data["protocol"], "2025-11-25")
         self.assertNotIn(self.token, raw)
         self.assertNotIn(self.root, raw)
@@ -346,7 +346,7 @@ class TestPocketMCPServerV2(unittest.TestCase):
         )
         self.assertEqual(st, 200)
         self.assertEqual(body["result"]["protocolVersion"], "2025-11-25")
-        self.assertEqual(body["result"]["serverInfo"]["version"], "5.3.0")
+        self.assertEqual(body["result"]["serverInfo"]["version"], "5.4.0")
 
         # Raw socket 413 early reject without sending oversized payload
         with socket.create_connection(("127.0.0.1", self.port), timeout=3) as sock:
@@ -983,6 +983,108 @@ class TestPocketMCPServerV2(unittest.TestCase):
         ):
             rc = srv.main(["--root", self.root, "--vscreen-url", bad_url])
             self.assertNotEqual(rc, 0, f"expected non-zero rc for {bad_url}")
+
+    def test_v54_fast_scandir_search_skips_binary_and_cache(self):
+        import builtins
+        import time
+        from unittest import mock
+
+        # Binary extension files with fake plain-text payload (no NUL bytes)
+        Path(self.root, "banner_tok.png").write_text("BIN_PAYLOAD_TOK\n", encoding="utf-8")
+        Path(self.root, "archive_tok.zip").write_text("BIN_PAYLOAD_TOK\n", encoding="utf-8")
+        Path(self.root, "UPPER_TOK.PNG").write_text("BIN_PAYLOAD_TOK\n", encoding="utf-8")
+        # Arbitrary extension binary caught by NUL byte check
+        Path(self.root, "raw.dat").write_bytes(b"BIN_PAYLOAD_TOK\x00rest")
+        # Real text files with ASCII & Unicode content
+        Path(self.root, "notes.txt").write_text("Hello MagicToken here\n", encoding="utf-8")
+        Path(self.root, "unicode.txt").write_text("Welcome to CAFÉ and ΩMEGA 设置\n", encoding="utf-8")
+
+        # .cache and .venv must be skipped
+        for skip_dir in (".cache", ".venv"):
+            os.makedirs(os.path.join(self.root, skip_dir))
+            Path(self.root, skip_dir, "hidden_tok.txt").write_text("MagicToken hidden\n", encoding="utf-8")
+
+        # Symlink-escape directory & file pointing outside root must be skipped
+        out_sub = os.path.join(self.out_dir, "escaped_sub")
+        os.makedirs(out_sub)
+        Path(out_sub, "secret_tok.txt").write_text("MagicToken outside\n", encoding="utf-8")
+        os.symlink(out_sub, os.path.join(self.root, "esc_dir_tok"))
+        os.symlink(os.path.join(out_sub, "secret_tok.txt"), os.path.join(self.root, "esc_file_tok.txt"))
+        # In-root symlink loop must not recurse infinitely
+        os.symlink(self.root, os.path.join(self.root, "self_loop"))
+
+        # Track open() calls to prove binary extensions are skipped without open()
+        opened = []
+        real_open = builtins.open
+
+        def spy_open(file, *args, **kwargs):
+            opened.append(os.path.basename(str(file)))
+            return real_open(file, *args, **kwargs)
+
+        with mock.patch("builtins.open", side_effect=spy_open):
+            txt_name, err = self.call_tool("fs_search", {"query": "tok"})
+            self.assertFalse(err)
+            self.assertIn("[name] banner_tok.png", txt_name)
+            self.assertIn("[name] archive_tok.zip", txt_name)
+            self.assertIn("[name] UPPER_TOK.PNG", txt_name)
+            self.assertNotIn("[content] banner_tok.png", txt_name)
+            self.assertNotIn("[content] archive_tok.zip", txt_name)
+            self.assertNotIn("[content] UPPER_TOK.PNG", txt_name)
+            self.assertNotIn("BIN_PAYLOAD_TOK", txt_name)
+            self.assertNotIn(".cache", txt_name)
+            self.assertNotIn(".venv", txt_name)
+            self.assertNotIn("esc_dir_tok", txt_name)
+            self.assertNotIn("esc_file_tok", txt_name)
+            self.assertNotIn("secret_tok.txt", txt_name)
+
+            txt_bin, err = self.call_tool("fs_search", {"query": "BIN_PAYLOAD_TOK"})
+            self.assertFalse(err)
+            self.assertEqual(txt_bin, "No matches.")
+
+        for bname in ("banner_tok.png", "archive_tok.zip", "UPPER_TOK.PNG"):
+            self.assertNotIn(bname, opened, f"binary file {bname} must not be opened")
+
+        # ASCII case-insensitive vs case-sensitive
+        txt_ai, err = self.call_tool("fs_search", {"query": "magictoken"})
+        self.assertFalse(err)
+        self.assertIn("[content] notes.txt:L1: Hello MagicToken here", txt_ai)
+        self.assertNotIn(".cache", txt_ai)
+        self.assertNotIn(".venv", txt_ai)
+        self.assertNotIn("outside", txt_ai)
+
+        txt_as, err = self.call_tool("fs_search", {"query": "magictoken", "case_sensitive": True})
+        self.assertFalse(err)
+        self.assertEqual(txt_as, "No matches.")
+
+        # Unicode case-insensitive & CJK
+        for uq in ("café", "ωmega", "设置"):
+            txt_u, err = self.call_tool("fs_search", {"query": uq})
+            self.assertFalse(err)
+            self.assertIn("[content] unicode.txt:L1:", txt_u, f"expected Unicode match for {uq!r}")
+        txt_us, err = self.call_tool("fs_search", {"query": "café", "case_sensitive": True})
+        self.assertFalse(err)
+        self.assertEqual(txt_us, "No matches.")
+
+        # Simple timing benchmark on 150 temp files (nested mix of text + binary exts)
+        bench_dir = os.path.join(self.root, "bench150")
+        for g in range(5):
+            os.makedirs(os.path.join(bench_dir, f"g{g}"))
+        for i in range(150):
+            sub = os.path.join(bench_dir, f"g{i % 5}")
+            if i % 3 == 0:
+                Path(sub, f"img_{i}.png").write_bytes(b"FAKE_PNG_NO_MATCH_NEEDLE_BENCH" * 4)
+            elif i == 149:
+                Path(sub, f"doc_{i}.txt").write_text("line alpha\nfound NEEDLE_BENCH_150 ok\n", encoding="utf-8")
+            else:
+                Path(sub, f"doc_{i}.txt").write_text(f"sample content file {i}\n" * 8, encoding="utf-8")
+
+        t0 = time.perf_counter()
+        txt_b, err = self.call_tool("fs_search", {"path": "bench150", "query": "needle_bench_150"})
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        self.assertFalse(err)
+        self.assertIn("[content] bench150/g4/doc_149.txt:L2:", txt_b)
+        self.assertNotIn(".png", txt_b)
+        print(f" [bench 150 files: {elapsed_ms:.2f}ms]", end="", flush=True)
 
 
 if __name__ == "__main__":
