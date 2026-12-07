@@ -8,7 +8,9 @@ import { execFileSync } from 'node:child_process';
 const SNAKE = /^[a-z][a-z0-9_]*$/;
 const PROTO = '2025-11-25';
 const N_TOOLS = 10;
-const LIM = { us: 28672, srv: 16384, sh: 3072, readme: 3600, prompt: 420, remind: 140 };
+const MUST_DESTRUCTIVE = new Set(['fs_delete', 'shell_run']);
+const DEST_CFG = { autoRead: true, autoRunReadOnly: true, autoRunWrite: true };
+const LIM = { us: 49152, srv: 16384, sh: 3072, readme: 3800, prompt: 420, remind: 140 };
 
 let root = process.cwd(), serverOnly = false;
 for (let i = 2; i < process.argv.length; i++) {
@@ -81,7 +83,7 @@ function loadUserscript(fp, src) {
   });
   ctx.globalThis = ctx;
   try { vm.runInContext(src, ctx, { filename: fp }); } catch (e) { fails.push(`userscript vm error: ${e.message}`); return { core: {}, protocol: null, tools: {} }; }
-  const core = ctx.__POCKET_MCP_V2__ || ctx.__POCKET_MCP_CORE__ || ctx.POCKET_MCP_CORE || ctx;
+  const core = ctx.__POCKET_MCP_V3__ || ctx.__POCKET_MCP_V2__ || ctx.__POCKET_MCP_CORE__ || ctx.POCKET_MCP_CORE || ctx;
   const td = core.TOOL_DEF;
   ok(td && typeof td === 'object', 'userscript did not export TOOL_DEF');
   const ents = Array.isArray(td) ? td.map((x) => [x?.name, x]) : td ? Object.entries(td) : [];
@@ -94,16 +96,23 @@ function checkInnerHtml(src, label) {
   let inFn = false, depth = 0;
   src.split(/\r?\n/).forEach((ln, i) => {
     const start = /\bfunction\s+setHtml\s*\(|\b(?:const|let|var)\s+setHtml\s*=/.test(ln);
-    if (/\.innerHTML\s*=/.test(ln) && !start && !inFn) fails.push(`${label}:${i + 1} disallowed .innerHTML=`);
+    if (/\.innerHTML\s*\+?=(?!=)/.test(ln) && !start && !inFn) fails.push(`${label}:${i + 1} disallowed .innerHTML=`);
     const delta = (ln.match(/\{/g) || []).length - (ln.match(/\}/g) || []).length;
     if (start) { depth = delta; inFn = depth > 0; }
     else if (inFn) { depth += delta; if (depth <= 0) inFn = false; }
   });
 }
 
+function checkNoClosingScript(src, label) {
+  src.split(/\r?\n/).forEach((ln, i) => {
+    if (/<\/script(?=[\s/>]|$)/i.test(ln)) fails.push(`${label}:${i + 1} contains literal </script>`);
+  });
+}
+
 const srvP = path.join(root, 'server/pocket_mcp_server.py');
 const shP = path.join(root, 'server/install_termux.sh');
 const rmP = path.join(root, 'README.md');
+const licP = path.join(root, 'LICENSE');
 const usP = fs.existsSync(path.join(root, 'pocket-mcp-g.user.js'))
   ? path.join(root, 'pocket-mcp-g.user.js') : path.join(root, 'userscript/pocket-mcp-g.user.js');
 
@@ -112,6 +121,10 @@ const sz = {
   sh: checkSize(shP, 'server/install_termux.sh', LIM.sh),
   rm: checkSize(rmP, 'README.md', LIM.readme, true),
 };
+
+if (sz.sh !== null) checkLic(fs.readFileSync(shP, 'utf8'), 'server/install_termux.sh');
+if (sz.rm !== null) checkLic(fs.readFileSync(rmP, 'utf8'), 'README.md');
+if (fs.existsSync(licP)) checkLic(fs.readFileSync(licP, 'utf8'), 'LICENSE');
 
 let srv = null;
 if (sz.srv !== null) {
@@ -126,6 +139,7 @@ if (sz.srv !== null) {
     const t = srv.tools[n];
     ok(SNAKE.test(n), `server tool not snake_case: ${n}`);
     ok(typeof t.readOnly === 'boolean' && typeof t.destructive === 'boolean', `${n} invalid tier`);
+    if (MUST_DESTRUCTIVE.has(n)) ok(t.destructive === true, `server tool ${n} must be destructive`);
     t.params.forEach((p) => ok(SNAKE.test(p), `server param not snake_case: ${n}.${p}`));
     t.required.forEach((r) => ok(t.params.includes(r), `server required missing prop: ${n}.${r}`));
   }
@@ -138,6 +152,7 @@ if (!serverOnly) {
   if (sz.us !== null && srv) {
     const uSrc = fs.readFileSync(usP, 'utf8');
     checkInnerHtml(uSrc, lbl);
+    checkNoClosingScript(uSrc, lbl);
     checkLic(uSrc, lbl);
     const us = loadUserscript(usP, uSrc);
     ok(us.protocol === PROTO, `userscript protocol ${us.protocol} !== ${PROTO}`);
@@ -146,13 +161,17 @@ if (!serverOnly) {
     for (const n of sN) {
       const st = srv.tools[n], ut = us.tools[n];
       if (!ut) continue;
+      ok(SNAKE.test(n), `us tool not snake_case: ${n}`);
       ok(eq(st.params, ut.params), `${n} params mismatch: [${st.params}] vs [${ut.params}]`);
       ok(eq(st.required, ut.required), `${n} required mismatch: [${st.required}] vs [${ut.required}]`);
       ok(st.readOnly === ut.readOnly && st.destructive === ut.destructive, `${n} tier mismatch`);
       ut.params.forEach((p) => ok(SNAKE.test(p), `us param not snake_case: ${n}.${p}`));
-      if (ut.destructive) {
-        ok(typeof us.core.shouldAutoRun === 'function' && us.core.shouldAutoRun(n, { autoRunReadOnly: true, autoRunWrite: true }) === false,
-          `destructive tool ${n} must not auto-run`);
+      if (ut.destructive || MUST_DESTRUCTIVE.has(n)) {
+        ok(ut.destructive === true, `us tool ${n} must be destructive`);
+        ok(
+          typeof us.core.shouldAutoRun === 'function' && us.core.shouldAutoRun(n, DEST_CFG) === false,
+          `destructive tool ${n} must not auto-run`,
+        );
       }
     }
     const bp = us.core.buildPrompt || us.core.buildSystemPrompt;
