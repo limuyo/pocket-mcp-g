@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Comprehensive unittest regression suite for PocketMCP-G v2.0 server, installer, and contract."""
+"""Comprehensive unittest regression suite for PocketMCP-G v5.0.0 server, installer, and Agent-VScreen zero-Origin relay."""
 
 import http.client
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import re
-import shutil
 import socket
 import stat
 import subprocess
@@ -15,6 +15,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 ROOT_REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_REPO / "server"))
@@ -23,6 +24,10 @@ import pocket_mcp_server as srv  # noqa: E402
 INSTALLER = ROOT_REPO / "server" / "install_termux.sh"
 SERVER_PY = ROOT_REPO / "server" / "pocket_mcp_server.py"
 SNAKE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+MOCK_JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF_MOCK_VSCREEN_SHOT\xff\xd9"
+MOCK_VS_CODE = "avc_demo123"
+MOCK_VS_TID = "tid42"
+MOCK_VS_TOKEN = "avs_tid42_secret_xyz987"
 
 
 def rpc_post(port: int, token: str | None, payload: object, headers: dict | None = None, path: str = "/mcp"):
@@ -42,6 +47,170 @@ def rpc_post(port: int, token: str | None, payload: object, headers: dict | None
     return status, resp_hdrs, (json.loads(raw.decode("utf-8")) if raw else None)
 
 
+def http_get(port: int, path: str, token: str | None = None, headers: dict | None = None):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    hdrs = {}
+    if token is not None:
+        hdrs["Authorization"] = f"Bearer {token}"
+    if headers:
+        hdrs.update(headers)
+    conn.request("GET", path, headers=hdrs)
+    resp = conn.getresponse()
+    raw = resp.read()
+    resp_hdrs = {k.lower(): v for k, v in resp.getheaders()}
+    status = resp.status
+    conn.close()
+    return status, resp_hdrs, raw
+
+
+def start_mock_vscreen():
+    state = {"requests": [], "port": 0}
+
+    class MockVScreenHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, fmt, *args):
+            pass
+
+        def _send(self, code: int, body: bytes, ctype: str = "application/json; charset=utf-8"):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if body:
+                try:
+                    self.wfile.write(body)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+
+        def _send_json(self, code: int, obj: dict):
+            self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"))
+
+        def _record_and_check_origin(self, method: str, body: bytes = b"") -> bool:
+            hdrs = {k.lower(): v for k, v in self.headers.items()}
+            state["requests"].append({
+                "method": method,
+                "path": self.path,
+                "headers": hdrs,
+                "body": body,
+            })
+            if "origin" in hdrs:
+                self._send_json(403, {"ok": False, "code": "BROWSER_REFUSED", "error": "Origin rejected"})
+                return False
+            return True
+
+        def do_GET(self):
+            if not self._record_and_check_origin("GET"):
+                return
+            u = urlparse(self.path)
+            if u.path == "/v2/ping":
+                qs = parse_qs(u.query)
+                me = qs.get("me", [""])[0]
+                self._send_json(200, {
+                    "ok": True,
+                    "app": "agent-vscreen",
+                    "version": "2.0.0",
+                    "me_match": (me == MOCK_VS_TID),
+                })
+                return
+            if u.path.startswith("/v2/shot/"):
+                if self.headers.get("Authorization") != f"Bearer {MOCK_VS_TOKEN}":
+                    self._send_json(401, {"ok": False, "code": "UNAUTHORIZED"})
+                    return
+                name = u.path[len("/v2/shot/"):]
+                if name == "demo_1.jpg":
+                    self._send(200, MOCK_JPEG, "image/jpeg")
+                elif name == "huge.jpg":
+                    self._send(200, b"J" * (srv.VS_SHOT_MAX + 32), "image/jpeg")
+                else:
+                    self._send_json(404, {"ok": False, "code": "NOT_FOUND"})
+                return
+            self._send_json(404, {"ok": False, "code": "NOT_FOUND"})
+
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(n) if n > 0 else b""
+            if not self._record_and_check_origin("POST", raw):
+                return
+            u = urlparse(self.path)
+            try:
+                data = json.loads(raw.decode("utf-8")) if raw else {}
+            except Exception:
+                self._send_json(400, {"ok": False, "code": "BAD_JSON"})
+                return
+            if u.path == "/v2/pair/exchange":
+                if u.query:
+                    self._send_json(400, {"ok": False, "code": "QUERY_FORBIDDEN"})
+                    return
+                if data.get("code") == MOCK_VS_CODE:
+                    self._send_json(200, {
+                        "ok": True,
+                        "token": MOCK_VS_TOKEN,
+                        "token_id": MOCK_VS_TID,
+                        "level": "full",
+                    })
+                else:
+                    self._send_json(403, {
+                        "ok": False,
+                        "code": "BAD_CODE",
+                        "error": f"invalid code {data.get('code')}",
+                    })
+                return
+            if u.path == "/v2/run":
+                if self.headers.get("Authorization") != f"Bearer {MOCK_VS_TOKEN}":
+                    self._send_json(401, {"ok": False, "code": "UNAUTHORIZED"})
+                    return
+                cmd = data.get("cmd", "")
+                p = state["port"]
+                if cmd == "launch 设置":
+                    self._send_json(200, {
+                        "ok": True,
+                        "text": "STATUS: launched\n<screen-data>\n设置 | WLAN | 蓝牙\n</screen-data>\nACTION: open settings\nNEXT: tap WLAN",
+                        "images": [
+                            f"http://127.0.0.1:{p}/v2/shot/demo_1.jpg",
+                            "https://evil.example:18765/v2/shot/evil.jpg",
+                            "http://127.0.0.1:9999/v2/shot/badport.jpg",
+                            f"http://127.0.0.1:{p}/v2/shot/../escape.jpg",
+                        ],
+                    })
+                elif cmd == "many_shots":
+                    self._send_json(200, {
+                        "ok": True,
+                        "text": "frames ready",
+                        "images": [f"http://127.0.0.1:{p}/v2/shot/s{i}.png" for i in range(6)],
+                    })
+                elif cmd == "confirm_fail":
+                    self._send_json(200, {
+                        "ok": False,
+                        "code": "CONFIRM_PENDING",
+                        "next": "user_on_phone",
+                        "text": "Waiting for confirmation on phone",
+                    })
+                else:
+                    self._send_json(200, {
+                        "ok": True,
+                        "text": f"OK: {cmd}",
+                        "screen": {"image": f"http://127.0.0.1:{p}/v2/shot/scr_1.webp"},
+                    })
+                return
+            self._send_json(404, {"ok": False, "code": "NOT_FOUND"})
+
+    httpd = None
+    for port in range(srv.VS_LO, srv.VS_HI + 1):
+        try:
+            httpd = ThreadingHTTPServer(("127.0.0.1", port), MockVScreenHandler)
+            httpd.daemon_threads = True
+            state["port"] = port
+            break
+        except OSError:
+            continue
+    if httpd is None:
+        raise unittest.SkipTest("No free port in 18765..18774 for mock Agent-VScreen")
+    t = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t.start()
+    return httpd, f"http://127.0.0.1:{state['port']}", state
+
+
 class TestPocketMCPServerV2(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -49,7 +218,11 @@ class TestPocketMCPServerV2(unittest.TestCase):
         self.root = os.path.realpath(self.tmp.name)
         self.out_dir = os.path.realpath(self.outside.name)
         self.token = "tok_test_secret_9876543210"
-        self.cfg = srv.ServerConfig(root=self.root, token=self.token, enable_shell=False, backup=False)
+        self.vs_tok_file = os.path.join(self.out_dir, "vs_token")
+        self.cfg = srv.ServerConfig(
+            root=self.root, token=self.token, enable_shell=False, backup=False,
+            vscreen_url="", vscreen_token_file=self.vs_tok_file,
+        )
         self.httpd = srv.PocketMCPServer(("127.0.0.1", 0), self.cfg)
         self.port = self.httpd.server_address[1]
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
@@ -58,6 +231,7 @@ class TestPocketMCPServerV2(unittest.TestCase):
     def tearDown(self):
         self.httpd.shutdown()
         self.httpd.server_close()
+        srv._VS_CACHE.clear()
         self.tmp.cleanup()
         self.outside.cleanup()
 
@@ -74,13 +248,14 @@ class TestPocketMCPServerV2(unittest.TestCase):
     def test_metadata_and_specs_contract(self):
         self.assertEqual(srv.PROTOCOL, "2025-11-25")
         self.assertEqual(srv.NAME, "pocket-mcp-g")
-        self.assertEqual(srv.VERSION, "2.0.0")
-        self.assertEqual(len(srv.TOOL_SPECS), 10)
+        self.assertEqual(srv.VERSION, "5.0.0")
+        self.assertEqual(len(srv.TOOL_SPECS), 12)
         expected_tiers = {
             "fs_list": (True, False), "fs_read": (True, False), "fs_search": (True, False),
             "fs_stat": (True, False), "phone_info": (True, False),
             "fs_write": (False, False), "fs_patch": (False, False), "fs_mkdir": (False, False),
             "fs_delete": (False, True), "shell_run": (False, True),
+            "phone_vscreen": (False, False), "phone_vscreen_pair": (False, True),
         }
         actual = {t["name"]: (t["readOnly"], t["destructive"]) for t in srv.TOOL_SPECS}
         self.assertEqual(actual, expected_tiers)
@@ -90,8 +265,8 @@ class TestPocketMCPServerV2(unittest.TestCase):
                 self.assertRegex(p, SNAKE_RE)
 
     def test_size_budgets(self):
-        self.assertLessEqual(SERVER_PY.stat().st_size, 14500)
-        self.assertLessEqual(INSTALLER.stat().st_size, 2400)
+        self.assertLessEqual(SERVER_PY.stat().st_size, 19456)
+        self.assertLessEqual(INSTALLER.stat().st_size, 3072)
 
     def test_health_unauthenticated_and_no_leaks(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
@@ -103,10 +278,11 @@ class TestPocketMCPServerV2(unittest.TestCase):
         data = json.loads(raw)
         self.assertEqual(
             set(data.keys()),
-            {"ok", "name", "version", "protocol", "root_name", "shell_enabled", "termux_api", "rtk"},
+            {"ok", "name", "version", "protocol", "root_name", "shell_enabled", "termux_api", "rtk", "vscreen_relay"},
         )
         self.assertTrue(data["ok"])
-        self.assertEqual(data["version"], "2.0.0")
+        self.assertTrue(data["vscreen_relay"])
+        self.assertEqual(data["version"], "5.0.0")
         self.assertEqual(data["protocol"], "2025-11-25")
         self.assertNotIn(self.token, raw)
         self.assertNotIn(self.root, raw)
@@ -170,6 +346,7 @@ class TestPocketMCPServerV2(unittest.TestCase):
         )
         self.assertEqual(st, 200)
         self.assertEqual(body["result"]["protocolVersion"], "2025-11-25")
+        self.assertEqual(body["result"]["serverInfo"]["version"], "5.0.0")
 
         # Raw socket 413 early reject without sending oversized payload
         with socket.create_connection(("127.0.0.1", self.port), timeout=3) as sock:
@@ -210,7 +387,7 @@ class TestPocketMCPServerV2(unittest.TestCase):
 
         st, _, b = rpc_post(self.port, self.token, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         self.assertEqual(st, 200)
-        self.assertEqual(len(b["result"]["tools"]), 10)
+        self.assertEqual(len(b["result"]["tools"]), 12)
 
         st, _, b = rpc_post(self.port, self.token, {"jsonrpc": "2.0", "id": 3, "method": "nope"})
         self.assertEqual(b["error"]["code"], -32601)
@@ -234,6 +411,9 @@ class TestPocketMCPServerV2(unittest.TestCase):
             ("fs_search", {"query": ""}, "must not be empty"),
             ("fs_patch", {"path": "a", "old_text": "", "new_text": "z"}, "must not be empty"),
             ("fs_read", {"path": "a", "start_line": 10, "end_line": 5}, "end_line must be >= start_line"),
+            ("phone_vscreen", {}, "missing required"),
+            ("phone_vscreen", {"cmd": ""}, "must not be empty"),
+            ("phone_vscreen", {"cmd": "status", "attach_shot": "yes"}, "must be boolean"),
         ]
         for tool, args, substr in cases:
             txt, is_err = self.call_tool(tool, args)
@@ -463,6 +643,7 @@ class TestPocketMCPServerV2(unittest.TestCase):
             self.assertIn("http://127.0.0.1:4001", r.stdout)
             self.assertNotIn("http://127.0.0.1:4001/mcp", r.stdout)
             self.assertIn("--enable-shell --backup", r.stdout)
+            self.assertIn("zero-Origin", r.stdout)
             self.assertTrue(os.path.isdir(f"{fake_home}/pocket-mcp-workspace"))
             tf = f"{fake_home}/.config/pocket-mcp-g/token"
             self.assertEqual(stat.S_IMODE(os.stat(tf).st_mode), 0o600)
@@ -473,6 +654,335 @@ class TestPocketMCPServerV2(unittest.TestCase):
             self.assertEqual(r2.returncode, 0, r2.stderr)
             self.assertIn("storage/shared/Documents/pocket-mcp", r2.stdout)
             self.assertNotIn("DCIM", r2.stdout)
+
+    def test_install_termux_all_storage_requires_shared(self):
+        with tempfile.TemporaryDirectory() as fake_home:
+            env = {**os.environ, "HOME": fake_home}
+            r = subprocess.run(["bash", str(INSTALLER), "--all-storage", "--no-start"],
+                               env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 2)
+            self.assertIn(
+                "Error: --all-storage requires shared storage. Run 'termux-setup-storage' first.",
+                r.stderr,
+            )
+            self.assertFalse(os.path.exists(f"{fake_home}/pocket-mcp-workspace"))
+
+    def test_install_termux_all_storage_with_shared(self):
+        with tempfile.TemporaryDirectory() as fake_home:
+            shared = f"{fake_home}/storage/shared"
+            os.makedirs(shared)
+            env = {**os.environ, "HOME": fake_home}
+            r = subprocess.run(["bash", str(INSTALLER), "--all-storage", "--no-start"],
+                               env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn(
+                "[!] --all-storage exposes shared storage (/storage/emulated/0). Android/data remains isolated by OS.",
+                r.stdout,
+            )
+            self.assertIn(f"(Root: {shared})", r.stdout)
+            self.assertNotIn("Documents/pocket-mcp", r.stdout)
+
+    def test_install_termux_all_storage_mutex_with_root(self):
+        with tempfile.TemporaryDirectory() as fake_home:
+            os.makedirs(f"{fake_home}/storage/shared")
+            custom = f"{fake_home}/custom"
+            os.makedirs(custom)
+            env = {**os.environ, "HOME": fake_home}
+            for args in (
+                ["--all-storage", "--root", custom, "--no-start"],
+                ["--root", custom, "--all-storage", "--no-start"],
+            ):
+                r = subprocess.run(["bash", str(INSTALLER), *args],
+                                   env=env, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 2, f"expected rc=2 for {args}")
+                self.assertIn("Error:", r.stderr)
+
+    # --- v5.0.0 Agent-VScreen zero-Origin relay tests ---
+
+    def test_vscreen_url_guard_and_cmd_classifier(self):
+        for good in (
+            "http://127.0.0.1:18765",
+            "http://127.0.0.1:18774",
+            "http://localhost:18765",
+            "http://localhost:18774",
+            "http://127.0.0.1:18768/v2/shot/demo_1.jpg",
+        ):
+            self.assertTrue(srv.is_safe_vscreen_url(good), f"should allow {good}")
+
+        for bad in (
+            "", None, 123,
+            "https://127.0.0.1:18765",
+            "https://evil.com:18765",
+            "http://evil.com:18765",
+            "http://169.254.169.254:18765",
+            "http://127.0.0.1.evil.com:18765",
+            "http://[::1]:18765",
+            "http://127.0.0.1",
+            "http://127.0.0.1:9999",
+            "http://127.0.0.1:18764",
+            "http://127.0.0.1:18775",
+            "http://u:p@127.0.0.1:18765",
+            "http://@127.0.0.1:18765",
+            "http://127.0.0.1:18765\r\nX: y",
+        ):
+            self.assertFalse(srv.is_safe_vscreen_url(bad), f"should reject {bad!r}")
+
+        for ro in (
+            "status", "  vscreen status  ", "diag", "apps", "permissions",
+            "events", "tasks", "guide", "remembered", "help", "look", "zoom 1",
+            "frames", "act", "vscreen act", "sound", "sound list",
+            "keep", "keep list", "schedule", "schedule list",
+            "note", "note list", "note show fix", "task 42", "task",
+        ):
+            self.assertEqual(srv.classify_vscreen_cmd(ro), "readOnly", f"expected readOnly: {ro!r}")
+
+        for wr in (
+            "launch 设置", "act tap 100 200", "stop", "handoff out",
+            "sound mute", "keep add wifi", "schedule add 9am",
+            "note add hello", "task cancel 42", "task 42 cancel", "",
+        ):
+            self.assertEqual(srv.classify_vscreen_cmd(wr), "write", f"expected write: {wr!r}")
+
+        for dest in (
+            "stop --force", "vscreen stop -f", "stop --all --force",
+            "handoff in", "vscreen handoff in now",
+            "fix", "elevate", "reset", "revoke",
+        ):
+            self.assertEqual(srv.classify_vscreen_cmd(dest), "destructive", f"expected destructive: {dest!r}")
+
+    def test_vscreen_pair_exchange_code_zero_origin_and_redaction(self):
+        mock, vs_url, state = start_mock_vscreen()
+        try:
+            cfg = srv.ServerConfig(root=self.root, token=self.token, vscreen_url=vs_url, vscreen_token_file=self.vs_tok_file)
+            txt, err = self.call_tool("phone_vscreen_pair", {"code": MOCK_VS_CODE}, cfg=cfg)
+            self.assertFalse(err, txt)
+            data = json.loads(txt)
+            self.assertTrue(data["ok"])
+            self.assertTrue(data["paired"])
+            self.assertEqual(data["url"], vs_url)
+            self.assertEqual(data["token_id"], MOCK_VS_TID)
+            self.assertEqual(data["level"], "full")
+            # Plaintext token and pairing code must NEVER appear in response
+            self.assertNotIn(MOCK_VS_TOKEN, txt)
+            self.assertNotIn("secret_xyz987", txt)
+            self.assertNotIn(MOCK_VS_CODE, txt)
+
+            # Token file written atomically with mode 0600
+            self.assertEqual(stat.S_IMODE(os.stat(self.vs_tok_file).st_mode), 0o600)
+            self.assertEqual(Path(self.vs_tok_file).read_text(encoding="utf-8").strip(), MOCK_VS_TOKEN)
+
+            # Verify mock saw POST /v2/pair/exchange with JSON body, NO query string, NO Origin
+            ex_reqs = [r for r in state["requests"] if r["method"] == "POST"]
+            self.assertEqual(len(ex_reqs), 1)
+            self.assertEqual(ex_reqs[0]["path"], "/v2/pair/exchange")
+            self.assertNotIn("origin", ex_reqs[0]["headers"])
+            self.assertEqual(json.loads(ex_reqs[0]["body"].decode("utf-8")), {"code": MOCK_VS_CODE})
+
+            # Failed exchange must also redact pairing code
+            txt_bad, err_bad = self.call_tool("phone_vscreen_pair", {"code": "avc_wrong_secret"}, cfg=cfg)
+            self.assertTrue(err_bad)
+            self.assertNotIn("avc_wrong_secret", txt_bad)
+        finally:
+            mock.shutdown()
+            mock.server_close()
+
+    def test_vscreen_pair_manual_token_status_and_unsafe_url(self):
+        mock, vs_url, _ = start_mock_vscreen()
+        try:
+            cfg = srv.ServerConfig(root=self.root, token=self.token, vscreen_url=vs_url, vscreen_token_file=self.vs_tok_file)
+            # Unsafe URL rejected
+            _, err_u = self.call_tool("phone_vscreen_pair", {"url": "http://169.254.169.254:18765"}, cfg=cfg)
+            self.assertTrue(err_u)
+
+            # Unpaired status
+            txt0, err0 = self.call_tool("phone_vscreen_pair", {}, cfg=cfg)
+            self.assertFalse(err0)
+            self.assertFalse(json.loads(txt0)["paired"])
+
+            # Direct token write without echo
+            txt1, err1 = self.call_tool("phone_vscreen_pair", {"token": MOCK_VS_TOKEN}, cfg=cfg)
+            self.assertFalse(err1, txt1)
+            self.assertNotIn(MOCK_VS_TOKEN, txt1)
+            self.assertNotIn("secret_xyz987", txt1)
+            self.assertTrue(json.loads(txt1)["paired"])
+            self.assertEqual(stat.S_IMODE(os.stat(self.vs_tok_file).st_mode), 0o600)
+        finally:
+            mock.shutdown()
+            mock.server_close()
+
+    def test_vscreen_run_launch_shots_and_unpaired_guard(self):
+        mock, vs_url, state = start_mock_vscreen()
+        try:
+            cfg = srv.ServerConfig(root=self.root, token=self.token, vscreen_url=vs_url, vscreen_token_file=self.vs_tok_file)
+            # Unpaired error first
+            txt_u, err_u = self.call_tool("phone_vscreen", {"cmd": "status"}, cfg=cfg)
+            self.assertTrue(err_u)
+            self.assertIn("phone_vscreen_pair", txt_u)
+
+            # Pair then launch
+            _, err_p = self.call_tool("phone_vscreen_pair", {"code": MOCK_VS_CODE}, cfg=cfg)
+            self.assertFalse(err_p)
+            state["requests"].clear()
+
+            txt, err = self.call_tool("phone_vscreen", {"cmd": "launch 设置"}, cfg=cfg)
+            self.assertFalse(err, txt)
+            self.assertIn("<screen-data>", txt)
+            self.assertIn("设置 | WLAN | 蓝牙", txt)
+            self.assertIn("</screen-data>", txt)
+            self.assertIn("[vscreen_shots: demo_1.jpg]", txt)
+            self.assertNotIn("evil.jpg", txt)
+            self.assertNotIn("badport.jpg", txt)
+            self.assertNotIn("escape.jpg", txt)
+
+            self.assertEqual(len(state["requests"]), 1)
+            rq = state["requests"][0]
+            self.assertEqual(rq["path"], "/v2/run")
+            self.assertNotIn("origin", rq["headers"])
+            self.assertEqual(rq["headers"].get("authorization"), f"Bearer {MOCK_VS_TOKEN}")
+            self.assertEqual(rq["headers"].get("x-vscreen-lang"), "zh")
+            sent = json.loads(rq["body"].decode("utf-8"))
+            self.assertEqual(sent["cmd"], "launch 设置")
+            self.assertEqual(sent["session"], "pocketmcp")
+            self.assertTrue(sent.get("request_id"))
+
+            # attach_shot=False suppresses [vscreen_shots: ...]
+            txt_ns, err_ns = self.call_tool("phone_vscreen", {"cmd": "launch 设置", "attach_shot": False}, cfg=cfg)
+            self.assertFalse(err_ns)
+            self.assertNotIn("[vscreen_shots:", txt_ns)
+
+            # Max 4 shots cap
+            txt_cap, err_cap = self.call_tool("phone_vscreen", {"cmd": "many_shots"}, cfg=cfg)
+            self.assertFalse(err_cap)
+            self.assertIn("[vscreen_shots: s0.png,s1.png,s2.png,s3.png]", txt_cap)
+            self.assertNotIn("s4.png", txt_cap)
+        finally:
+            mock.shutdown()
+            mock.server_close()
+
+    def test_vscreen_run_failure_receipt(self):
+        mock, vs_url, _ = start_mock_vscreen()
+        try:
+            cfg = srv.ServerConfig(root=self.root, token=self.token, vscreen_url=vs_url, vscreen_token_file=self.vs_tok_file)
+            self.call_tool("phone_vscreen_pair", {"token": MOCK_VS_TOKEN}, cfg=cfg)
+            txt, err = self.call_tool("phone_vscreen", {"cmd": "confirm_fail"}, cfg=cfg)
+            self.assertTrue(err)
+            self.assertIn("Waiting for confirmation on phone", txt)
+            self.assertIn("[code=CONFIRM_PENDING next=user_on_phone]", txt)
+        finally:
+            mock.shutdown()
+            mock.server_close()
+
+    def test_vscreen_http_ping_endpoint_auth_and_no_leak(self):
+        mock, vs_url, state = start_mock_vscreen()
+        cfg = srv.ServerConfig(root=self.root, token=self.token, vscreen_url=vs_url, vscreen_token_file=self.vs_tok_file)
+        s = srv.PocketMCPServer(("127.0.0.1", 0), cfg)
+        p = s.server_address[1]
+        t = threading.Thread(target=s.serve_forever, daemon=True)
+        t.start()
+        try:
+            self.call_tool("phone_vscreen_pair", {"token": MOCK_VS_TOKEN}, cfg=cfg)
+            state["requests"].clear()
+
+            # Missing / wrong auth -> 401
+            st, hdrs, _ = http_get(p, "/vscreen/ping")
+            self.assertEqual(st, 401)
+            self.assertEqual(hdrs.get("connection"), "close")
+            st_w, _, _ = http_get(p, "/vscreen/ping", token="bad")
+            self.assertEqual(st_w, 401)
+
+            # Valid auth + allowlisted Origin -> echoed CORS, zero Origin forwarded to Agent-VScreen
+            st2, hdrs2, raw = http_get(
+                p, "/vscreen/ping", token=self.token,
+                headers={"Origin": "https://gemini.google.com"},
+            )
+            self.assertEqual(st2, 200)
+            self.assertEqual(hdrs2.get("access-control-allow-origin"), "https://gemini.google.com")
+            self.assertNotEqual(hdrs2.get("access-control-allow-origin"), "*")
+            body_s = raw.decode("utf-8")
+            self.assertNotIn(MOCK_VS_TOKEN, body_s)
+            self.assertNotIn("secret_xyz987", body_s)
+            self.assertNotIn(self.token, body_s)
+            d = json.loads(body_s)
+            self.assertTrue(d["ok"])
+            self.assertTrue(d["paired"])
+            self.assertEqual(d["url"], vs_url)
+            self.assertTrue(d["ping"]["me_match"])
+            self.assertEqual(len(state["requests"]), 1)
+            self.assertNotIn("origin", state["requests"][0]["headers"])
+            self.assertIn(f"me={MOCK_VS_TID}", state["requests"][0]["path"])
+        finally:
+            s.shutdown()
+            s.server_close()
+            mock.shutdown()
+            mock.server_close()
+
+    def test_vscreen_http_shot_endpoint_auth_validation_and_limit(self):
+        mock, vs_url, state = start_mock_vscreen()
+        cfg = srv.ServerConfig(root=self.root, token=self.token, vscreen_url=vs_url, vscreen_token_file=self.vs_tok_file)
+        s = srv.PocketMCPServer(("127.0.0.1", 0), cfg)
+        p = s.server_address[1]
+        t = threading.Thread(target=s.serve_forever, daemon=True)
+        t.start()
+        try:
+            self.call_tool("phone_vscreen_pair", {"token": MOCK_VS_TOKEN}, cfg=cfg)
+            state["requests"].clear()
+
+            # Unauthenticated -> 401
+            st0, hdrs0, _ = http_get(p, "/vscreen/shot/demo_1.jpg")
+            self.assertEqual(st0, 401)
+            self.assertEqual(hdrs0.get("connection"), "close")
+
+            # Traversal & invalid names -> 400
+            for bad_name in ("../secret.jpg", "a..b.jpg", "sub/a.jpg", "bad.svg", "%2e%2e/x.jpg", ""):
+                stb, _, _ = http_get(p, f"/vscreen/shot/{bad_name}", token=self.token)
+                self.assertEqual(stb, 400, f"expected 400 for {bad_name!r}")
+
+            # Valid JPEG shot with zero Origin forwarded
+            st, hdrs, raw = http_get(
+                p, "/vscreen/shot/demo_1.jpg", token=self.token,
+                headers={"Origin": "https://aistudio.google.com"},
+            )
+            self.assertEqual(st, 200)
+            self.assertEqual(hdrs.get("content-type"), "image/jpeg")
+            self.assertEqual(hdrs.get("access-control-allow-origin"), "https://aistudio.google.com")
+            self.assertEqual(raw, MOCK_JPEG)
+            self.assertEqual(len(state["requests"]), 1)
+            self.assertNotIn("origin", state["requests"][0]["headers"])
+            self.assertEqual(state["requests"][0]["headers"].get("authorization"), f"Bearer {MOCK_VS_TOKEN}")
+
+            # >5 MiB shot -> 413
+            st_big, _, _ = http_get(p, "/vscreen/shot/huge.jpg", token=self.token)
+            self.assertEqual(st_big, 413)
+        finally:
+            s.shutdown()
+            s.server_close()
+            mock.shutdown()
+            mock.server_close()
+
+    def test_vscreen_auto_discovery_without_pinned_url(self):
+        mock, vs_url, _ = start_mock_vscreen()
+        try:
+            # self.cfg has vscreen_url="" -> must auto-discover 127.0.0.1:18765..18774
+            st, _, raw = http_get(self.port, "/vscreen/ping", token=self.token)
+            self.assertEqual(st, 200)
+            d = json.loads(raw.decode("utf-8"))
+            self.assertTrue(d["ok"])
+            self.assertEqual(d["url"], vs_url)
+            self.assertFalse(d["paired"])
+        finally:
+            mock.shutdown()
+            mock.server_close()
+
+    def test_cli_rejects_unsafe_vscreen_url(self):
+        for bad_url in (
+            "http://169.254.169.254:18765",
+            "https://127.0.0.1:18765",
+            "http://127.0.0.1:9999",
+            "http://u:p@127.0.0.1:18765",
+            "http://127.0.0.1:18765/extra",
+        ):
+            rc = srv.main(["--root", self.root, "--vscreen-url", bad_url])
+            self.assertNotEqual(rc, 0, f"expected non-zero rc for {bad_url}")
 
 
 if __name__ == "__main__":
