@@ -215,16 +215,18 @@ function createMockDom(opts = {}) {
 	return Object.assign(refs, { ctx, run, clickBtn, $, getMoCb: () => moCb, isPolicyCreated: () => policyCreated });
 }
 
-test('contract: file size <= 49152 B (48 KiB), MIT v5.2.0 header, protocol 2025-11-25, CSP, monochrome & zero raw control bytes', () => {
-	ok(SRC_BUF.length <= 49152, `Expected <= 49152 B (48 KiB), got ${SRC_BUF.length} B`);
+test('contract: file size <= 51200 B (50 KiB), MIT v5.2.2 header, protocol 2025-11-25, CSP, monochrome & zero raw control bytes', () => {
+	ok(SRC_BUF.length <= 51200, `Expected <= 51200 B (50 KiB), got ${SRC_BUF.length} B`);
 	eq(A.PROTOCOL, '2025-11-25');
-	eq(A.VERSION, '5.2.0');
+	eq(A.VERSION, '5.2.2');
 	for (const a of [apiV3, apiV4, apiV5]) seq(A, a);
 	for (const re of [
-		/@name\s+PocketMCP-G\r?\n/, /@version\s+5\.2\.0/, /@license\s+MIT/,
+		/@name\s+PocketMCP-G\r?\n/, /@version\s+5\.2\.2/, /@license\s+MIT/,
 		/@match\s+https:\/\/gemini\.google\.com\/\*/, /@match\s+https:\/\/aistudio\.google\.com\/\*/,
 		/@grant\s+GM_xmlhttpRequest/, /@grant\s+GM_getValue/, /@grant\s+GM_setValue/,
-		/@connect\s+127\.0\.0\.1/, /@connect\s+localhost/, /@run-at\s+document-idle/, /@noframes/,
+		/@connect\s+127\.0\.0\.1/, /@connect\s+localhost/, /@connect\s+raw\.githubusercontent\.com/,
+		/@updateURL\s+https:\/\/raw\.githubusercontent\.com\/limuyo\/pocket-mcp-g\/main\/pocket-mcp-g\.user\.js/,
+		/@downloadURL\s+https:\/\/raw\.githubusercontent\.com\/limuyo\/pocket-mcp-g\/main\/pocket-mcp-g\.user\.js/, /@run-at\s+document-idle/, /@noframes/,
 		/function\s+setHtml\s*\(/, /trustedTypes\?\.createPolicy\('pocket-mcp-g'/,
 	]) mt(SRC, re);
 	for (const k of ['pmcp_v5', 'pmcp_v4', 'pmcp_v3', 'pmcp_v2']) ok(SRC.includes(`'${k}'`));
@@ -277,9 +279,9 @@ test('validateArgs: strict types, rejects "false" bool, bool-as-int, NaN, camelC
 	]) { const r = A.validateArgs(t, a); eq(r.ok, false); mt(r.error, re); }
 });
 
-test('buildPrompt & buildRemind: exact A=636 B, B=349 B, C=157 B, remind=112 B and zero self-trigger', () => {
+test('buildPrompt & buildRemind: exact A=630 B, B=427 B, C=157 B, remind=112 B and zero self-trigger', () => {
 	const [pA, pB, pC, pCt, rem] = [A.buildPrompt('browser', 'A'), A.buildPrompt('browser', 'B'), A.buildPrompt('browser', 'C'), A.buildPrompt('termux', 'C'), A.buildRemind()];
-	eq(bLen(pA), 636); eq(bLen(pB), 349); eq(bLen(pC), 157); ok(bLen(pCt) <= 185); eq(bLen(rem), 112);
+	eq(bLen(pA), 630); eq(bLen(pB), 427); mt(pA, /Bridge ACTIVE/); mt(pA, /fs_list/); mt(pB, /Bridge ACTIVE/); mt(pB, /fs_list/); eq(bLen(pC), 157); ok(bLen(pCt) <= 185); eq(bLen(rem), 112);
 	mt(pB, /<pocket_mcp_call>/); mt(pB, /example_1/); mt(pB, /Wait <pocket_mcp_result>\./);
 	for (const t of ['fs_list', 'fs_read', 'fs_search', 'fs_stat', 'fs_write', 'fs_patch', 'fs_mkdir', 'fs_delete']) {
 		ok(pB.includes(t)); ok(pC.includes(t));
@@ -560,7 +562,7 @@ test('static & mock-DOM startup: zero self-recursive helpers, mounts boxed shado
 	dom.$('ci').value = 'hello retry';
 	dom.$('sbtn').onclick();
 	const t60 = timers.find((t) => t.ms === 60); ok(t60); t60.fn(); eq(clicks, 0);
-	const t240 = timers.find((t) => t.ms === 240); ok(t240); sendBtn.disabled = false; t240.fn(); eq(clicks, 1);
+	const t200 = timers.find((t) => t.ms === 200); ok(t200); sendBtn.disabled = false; t200.fn(); eq(clicks, 1);
 });
 
 test('v5 isSafeVScreenUrl: allows only http loopback 18765..18774 and blocks SSRF/userinfo/schemes', () => {
@@ -617,14 +619,14 @@ test('v5 shouldAutoRun: auto allows safe phone_vscreen, ALWAYS blocks destructiv
 });
 
 test('v5 buildPrompt & stripProtocolHeader: zero-overhead browser + compact +vscreen variants', () => {
-	eq(bLen(A.buildPrompt('browser', 'A')), 636); eq(bLen(A.buildPrompt('browser', 'B')), 349);
+	eq(bLen(A.buildPrompt('browser', 'A')), 630); eq(bLen(A.buildPrompt('browser', 'B')), 427);
 	eq(bLen(A.buildPrompt('browser', 'C')), 157); eq(bLen(A.buildRemind()), 112);
 	eq(A.buildPrompt('browser', 'B').includes(PVS), false);
 	const [bvA, bvB, bvC, tvB, tvC] = [
 		A.buildPrompt('browser+vscreen', 'A'), A.buildPrompt('browser+vscreen', 'B'), A.buildPrompt('browser+vscreen', 'C'),
 		A.buildPrompt('termux+vscreen', 'B'), A.buildPrompt('termux+vscreen', 'C'),
 	];
-	ok(bLen(bvB) <= 480); ok(bLen(bvC) <= 215);
+	ok(bLen(bvB) <= 580); mt(bvB, /Bridge ACTIVE/); mt(bvB, /phone_vscreen\(cmd="status"\)/); mt(bvA, /Bridge ACTIVE/); ok(bLen(bvC) <= 215);
 	mt(bvA, /VScreen cmds:/); mt(bvA, /<screen-data>/);
 	ok(bvB.includes('phone_vscreen(cmd,session?,attach_shot?)'));
 	ok(bvB.includes('phone_vscreen_pair(code?,token?,url?)'));
@@ -926,7 +928,7 @@ test('v5.2 DeepSeek-style UI: borderless SVG header, open edge-to-edge turns, no
 	ok((top.match(/<svg\b/g) || []).length >= 5);
 	nmt(cin, /class="av\b|>\s*G\s*<\/(div|span|i|b)>/);
 	for (const re of [/data-a="cpm" data-v="0"/, /data-a="cpm" data-v="1"/, /data-a="rmd"/, /data-a="redo" data-v="1"/]) mt(cin, re);
-	for (const s of ['placeholder="给 Gemini 发送消息"', '内容由 AI 生成 · PocketMCP v5.2', 'id="upb"', 'id="sbtn"']) ok(shell.includes(s), s);
+	for (const s of ['placeholder="给 Gemini 发送消息"', '内容由 AI 生成 · PocketMCP v5.2.2', 'id="upb"', 'id="sbtn"']) ok(shell.includes(s), s);
 	mt(cp, /data-pk="p"/); mt(cp, /data-a="vst"[\s\S]*副屏/); mt(cp, /data-a="pd"/); mt(sb, /data-ck="mcpAuto"/);
 });
 
@@ -988,4 +990,56 @@ test('v5.2 MutationObserver: ignores self-mutations inside #pmcp-root and schedu
 	eq(v5.getPerfStats().moSkips, 3); eq(dom.timers.length, 0);
 	moCb([{ target: ext }]);
 	eq(v5.getPerfStats().moSkips, 3); ok(dom.timers.some((t) => t.ms === 220));
+});
+
+test('v5.2.1 fast nw -> ur() <200ms -> /app/<id> promotion preserves Turn-1 tool call, dispatches change & shows unconnected toast', async () => {
+	const dlDir = makeMockDir('ws', { 'hello.txt': 'ok' });
+	dlDir.queryPermission = dlDir.requestPermission = async () => 'granted';
+	const turns = [], sent = [], events = [];
+	const dom = createMockDom({
+		url: 'https://gemini.google.com/app',
+		idbHandles: { p_ws: dlDir },
+		store: { pmcp_v5: JSON.stringify({ mode: 'browser', permMode: 'auto', variant: 'B', projects: [{ id: 'ws', name: 'ws', cat: '工作', mode: 'browser' }], activePid: 'ws' }) },
+		turns,
+		querySelectorAll: (sel, r) => sel.includes('data-pmcp-new-chat') ? [nwBtn] : sel.includes('model-response') ? turns : sel.includes('rich-textarea') ? [r.ed] : sel.includes('send-button') ? [r.sendBtn] : [],
+	});
+	const { ed, sendBtn, loc, makeEl, docIds } = dom;
+	const origDispatch = ed.dispatchEvent.bind(ed);
+	ed.dispatchEvent = (ev) => { events.push(ev.type); return origDispatch(ev); };
+	const nwBtn = makeEl('button', docIds); nwBtn.setAttribute('data-pmcp-new-chat', '1');
+	nwBtn.click = () => { loc.href = 'https://gemini.google.com/app'; turns.length = 0; };
+	dom.body.appendChild(nwBtn);
+	sendBtn.className = 'send-button submit';
+	sendBtn.click = () => { sent.push(ed.textContent); ed.textContent = ''; };
+	const sr = dom.run().shadowRoot, moCb = dom.getMoCb();
+	await sleep(40);
+	dom.clickBtn(sr, { a: 'nw' });
+	dom.$('ci').value = '你好，你连上我的手机了吗';
+	dom.$('sbtn').onclick();
+	await sleep(90);
+	eq(sent.length, 1); ok(events.includes('change'));
+	loc.href = 'https://gemini.google.com/app/newconv222';
+	const m = makeEl('model-response', docIds);
+	m.textContent = '```xml\n' + cTag({ id: 't1', tool: 'fs_list', args: { path: '.' } }) + '\n```';
+	turns.push(m); moCb();
+	await sleep(360);
+	eq(sent.length, 2); mt(sent[1], /<pocket_mcp_result id="t1" tool="fs_list" status="ok">/); mt(sent[1], /hello\.txt/);
+});
+
+test('v5.2.2 update: cmpVer, checkForUpdate & chkUpd/dlUpd', async () => {
+	const u = A.UPDATE_URL; ok(u.endsWith('/pocket-mcp-g.user.js'));
+	for (const [a, b, r] of [['5.3.0', '5.2.2', 1], ['5.2.2', '5.2.2', 0], ['5.2.1', '5.2.2', -1], ['5.2.2-b.1', '5.2.2', 0], ['5.10.0', '5.2.2', 1]]) eq(A.cmpVer(a, b), r);
+	deq(await A.checkForUpdate(async (o) => (ok(o.url.startsWith(u + '?t=')), jRes('// @version 5.3.0'))), { ok: true, current: '5.2.2', latest: '5.3.0', hasUpdate: true, url: u });
+	deq(await A.checkForUpdate(async () => jRes('// @version 5.2.2')), { ok: true, current: '5.2.2', latest: '5.2.2', hasUpdate: false, url: u });
+	eq((await A.checkForUpdate(async () => { throw new Error('Net'); })).ok, false);
+	const opened = [], dom = createMockDom();
+	dom.ctx.open = (...a) => (opened.push(a), {});
+	let gv = '5.3.0';
+	dom.ctx.GM_xmlhttpRequest = (o) => o.onload?.({ status: 200, responseText: `// @version ${gv}` });
+	const sr = dom.run().shadowRoot;
+	await sleep(20); dom.clickBtn(sr, { a: 'chkUpd' }); await sleep(20);
+	ok(dom.$('sb').innerHTML.includes('⬇️ 下载更新 v5.3.0'));
+	dom.clickBtn(sr, { a: 'dlUpd' }); eq(opened[0][0], u);
+	gv = '5.2.2'; dom.clickBtn(sr, { a: 'chkUpd' }); await sleep(20);
+	eq(dom.$('ts').textContent, '已最新 v5.2.2');
 });
