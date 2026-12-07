@@ -215,13 +215,13 @@ function createMockDom(opts = {}) {
 	return Object.assign(refs, { ctx, run, clickBtn, $, getMoCb: () => moCb, isPolicyCreated: () => policyCreated });
 }
 
-test('contract: file size <= 51200 B (50 KiB), MIT v5.2.2 header, protocol 2025-11-25, CSP, monochrome & zero raw control bytes', () => {
-	ok(SRC_BUF.length <= 51200, `Expected <= 51200 B (50 KiB), got ${SRC_BUF.length} B`);
+test('contract: file size <= 50176 B (49 KiB), MIT v5.3.0 header, protocol 2025-11-25, CSP, monochrome & zero raw control bytes', () => {
+	ok(SRC_BUF.length <= 50176, `Expected <= 50176 B (49 KiB), got ${SRC_BUF.length} B`);
 	eq(A.PROTOCOL, '2025-11-25');
-	eq(A.VERSION, '5.2.2');
+	eq(A.VERSION, '5.3.0');
 	for (const a of [apiV3, apiV4, apiV5]) seq(A, a);
 	for (const re of [
-		/@name\s+PocketMCP-G\r?\n/, /@version\s+5\.2\.2/, /@license\s+MIT/,
+		/@name\s+PocketMCP-G\r?\n/, /@version\s+5\.3\.0/, /@license\s+MIT/,
 		/@match\s+https:\/\/gemini\.google\.com\/\*/, /@match\s+https:\/\/aistudio\.google\.com\/\*/,
 		/@grant\s+GM_xmlhttpRequest/, /@grant\s+GM_getValue/, /@grant\s+GM_setValue/,
 		/@connect\s+127\.0\.0\.1/, /@connect\s+localhost/, /@connect\s+raw\.githubusercontent\.com/,
@@ -279,9 +279,9 @@ test('validateArgs: strict types, rejects "false" bool, bool-as-int, NaN, camelC
 	]) { const r = A.validateArgs(t, a); eq(r.ok, false); mt(r.error, re); }
 });
 
-test('buildPrompt & buildRemind: exact A=630 B, B=427 B, C=157 B, remind=112 B and zero self-trigger', () => {
+test('buildPrompt & buildRemind: exact A=630 B, B=438 B, C=157 B, remind=112 B and zero self-trigger', () => {
 	const [pA, pB, pC, pCt, rem] = [A.buildPrompt('browser', 'A'), A.buildPrompt('browser', 'B'), A.buildPrompt('browser', 'C'), A.buildPrompt('termux', 'C'), A.buildRemind()];
-	eq(bLen(pA), 630); eq(bLen(pB), 427); mt(pA, /Bridge ACTIVE/); mt(pA, /fs_list/); mt(pB, /Bridge ACTIVE/); mt(pB, /fs_list/); eq(bLen(pC), 157); ok(bLen(pCt) <= 185); eq(bLen(rem), 112);
+	eq(bLen(pA), 630); eq(bLen(pB), 438); mt(pA, /Bridge ACTIVE/); mt(pA, /fs_list/); mt(pB, /Bridge ACTIVE/); mt(pB, /fs_list/); mt(pB, /xml fence/); eq(bLen(pC), 157); ok(bLen(pCt) <= 185); eq(bLen(rem), 112);
 	mt(pB, /<pocket_mcp_call>/); mt(pB, /example_1/); mt(pB, /Wait <pocket_mcp_result>\./);
 	for (const t of ['fs_list', 'fs_read', 'fs_search', 'fs_stat', 'fs_write', 'fs_patch', 'fs_mkdir', 'fs_delete']) {
 		ok(pB.includes(t)); ok(pC.includes(t));
@@ -619,14 +619,14 @@ test('v5 shouldAutoRun: auto allows safe phone_vscreen, ALWAYS blocks destructiv
 });
 
 test('v5 buildPrompt & stripProtocolHeader: zero-overhead browser + compact +vscreen variants', () => {
-	eq(bLen(A.buildPrompt('browser', 'A')), 630); eq(bLen(A.buildPrompt('browser', 'B')), 427);
+	eq(bLen(A.buildPrompt('browser', 'A')), 630); eq(bLen(A.buildPrompt('browser', 'B')), 438);
 	eq(bLen(A.buildPrompt('browser', 'C')), 157); eq(bLen(A.buildRemind()), 112);
 	eq(A.buildPrompt('browser', 'B').includes(PVS), false);
 	const [bvA, bvB, bvC, tvB, tvC] = [
 		A.buildPrompt('browser+vscreen', 'A'), A.buildPrompt('browser+vscreen', 'B'), A.buildPrompt('browser+vscreen', 'C'),
 		A.buildPrompt('termux+vscreen', 'B'), A.buildPrompt('termux+vscreen', 'C'),
 	];
-	ok(bLen(bvB) <= 580); mt(bvB, /Bridge ACTIVE/); mt(bvB, /phone_vscreen\(cmd="status"\)/); mt(bvA, /Bridge ACTIVE/); ok(bLen(bvC) <= 215);
+	eq(bLen(bvB), 584); mt(bvB, /Bridge ACTIVE/); mt(bvB, /xml fence/); mt(bvB, /phone_vscreen\(cmd="status"\)/); mt(bvA, /Bridge ACTIVE/); ok(bLen(bvC) <= 215);
 	mt(bvA, /VScreen cmds:/); mt(bvA, /<screen-data>/);
 	ok(bvB.includes('phone_vscreen(cmd,session?,attach_shot?)'));
 	ok(bvB.includes('phone_vscreen_pair(code?,token?,url?)'));
@@ -925,10 +925,10 @@ test('v5.2 DeepSeek-style UI: borderless SVG header, open edge-to-edge turns, no
 	for (const r of ['height:48px', 'border-radius:24px', 'border-radius:20px', 'border-radius:14px', 'border-radius:999px', 'line-height:1.7']) ok(css.includes(r), r);
 	nmt(css, /(linear|radial|conic)-gradient/i);
 	for (const a of ['data-a="sb"', 'id="mb"', 'data-a="mdl"', 'data-a="nw"', 'data-a="th"', 'data-a="ex"']) ok(top.includes(a), a);
-	ok((top.match(/<svg\b/g) || []).length >= 5);
+	nmt(top, /<svg\b/i); nmt(shell, /<svg\b/i);
 	nmt(cin, /class="av\b|>\s*G\s*<\/(div|span|i|b)>/);
 	for (const re of [/data-a="cpm" data-v="0"/, /data-a="cpm" data-v="1"/, /data-a="rmd"/, /data-a="redo" data-v="1"/]) mt(cin, re);
-	for (const s of ['placeholder="给 Gemini 发送消息"', '内容由 AI 生成 · PocketMCP v5.2.2', 'id="upb"', 'id="sbtn"']) ok(shell.includes(s), s);
+	for (const s of ['placeholder="给 Gemini 发送消息"', '内容由 AI 生成 · PocketMCP v5.3.0', 'id="upb"', 'id="sbtn"']) ok(shell.includes(s), s);
 	mt(cp, /data-pk="p"/); mt(cp, /data-a="vst"[\s\S]*副屏/); mt(cp, /data-a="pd"/); mt(sb, /data-ck="mcpAuto"/);
 });
 
@@ -1028,18 +1028,29 @@ test('v5.2.1 fast nw -> ur() <200ms -> /app/<id> promotion preserves Turn-1 tool
 
 test('v5.2.2 update: cmpVer, checkForUpdate & chkUpd/dlUpd', async () => {
 	const u = A.UPDATE_URL; ok(u.endsWith('/pocket-mcp-g.user.js'));
-	for (const [a, b, r] of [['5.3.0', '5.2.2', 1], ['5.2.2', '5.2.2', 0], ['5.2.1', '5.2.2', -1], ['5.2.2-b.1', '5.2.2', 0], ['5.10.0', '5.2.2', 1]]) eq(A.cmpVer(a, b), r);
-	deq(await A.checkForUpdate(async (o) => (ok(o.url.startsWith(u + '?t=')), jRes('// @version 5.3.0'))), { ok: true, current: '5.2.2', latest: '5.3.0', hasUpdate: true, url: u });
-	deq(await A.checkForUpdate(async () => jRes('// @version 5.2.2')), { ok: true, current: '5.2.2', latest: '5.2.2', hasUpdate: false, url: u });
+	for (const [a, b, r] of [['5.4.0', '5.3.0', 1], ['5.3.0', '5.3.0', 0], ['5.2.2', '5.3.0', -1], ['5.3.0-b.1', '5.3.0', 0], ['5.10.0', '5.3.0', 1]]) eq(A.cmpVer(a, b), r);
+	deq(await A.checkForUpdate(async (o) => (ok(o.url.startsWith(u + '?t=')), jRes('// @version 5.4.0'))), { ok: true, current: '5.3.0', latest: '5.4.0', hasUpdate: true, url: u });
+	deq(await A.checkForUpdate(async () => jRes('// @version 5.3.0')), { ok: true, current: '5.3.0', latest: '5.3.0', hasUpdate: false, url: u });
 	eq((await A.checkForUpdate(async () => { throw new Error('Net'); })).ok, false);
 	const opened = [], dom = createMockDom();
 	dom.ctx.open = (...a) => (opened.push(a), {});
-	let gv = '5.3.0';
+	let gv = '5.4.0';
 	dom.ctx.GM_xmlhttpRequest = (o) => o.onload?.({ status: 200, responseText: `// @version ${gv}` });
 	const sr = dom.run().shadowRoot;
 	await sleep(20); dom.clickBtn(sr, { a: 'chkUpd' }); await sleep(20);
-	ok(dom.$('sb').innerHTML.includes('⬇️ 下载更新 v5.3.0'));
+	ok(dom.$('sb').innerHTML.includes('⬇️ 下载更新 v5.4.0'));
 	dom.clickBtn(sr, { a: 'dlUpd' }); eq(opened[0][0], u);
-	gv = '5.2.2'; dom.clickBtn(sr, { a: 'chkUpd' }); await sleep(20);
-	eq(dom.$('ts').textContent, '已最新 v5.2.2');
+	gv = '5.3.0'; dom.clickBtn(sr, { a: 'chkUpd' }); await sleep(20);
+	eq(dom.$('ts').textContent, '已最新 v5.3.0');
+});
+
+test('v5.3 renderSafeMd fast path & zero <svg> in UI', () => {
+	eq(A.renderSafeMd('plain hello'), '<p>plain hello</p>');
+	eq(A.renderSafeMd('<img src=x>'), '<p>&lt;img src=x&gt;</p>');
+	eq(A.renderSafeMd('   '), '');
+	nmt(SRC, /<svg\b/i);
+	const dom = createMockDom({ turns: [] });
+	const sr = dom.run().shadowRoot;
+	const html = sr.children.find((c) => c.tagName !== 'STYLE').innerHTML;
+	nmt(html, /<svg\b/i);
 });
