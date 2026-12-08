@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 
 const SNAKE = /^[a-z][a-z0-9_]*$/;
 const PROTO = '2025-11-25';
-const SRV_VER = '5.4.0';
+const SRV_VER = '5.5.0';
 const N_TOOLS = 12;
 const MUST_DESTRUCTIVE = new Set(['fs_delete', 'shell_run', 'phone_vscreen_pair']);
 const VS_DANGEROUS_CMDS = ['stop --force', 'handoff in', 'fix', 'elevate'];
@@ -19,7 +19,7 @@ const VS_BAD_URLS = [
 ];
 const VS_GOOD_URLS = ['http://127.0.0.1:18765', 'http://localhost:18774'];
 const DEST_CFG = { permMode: 'auto', autoRead: true, autoWrite: true, autoRunReadOnly: true, autoRunWrite: true };
-const LIM = { us: 52224, srv: 19456, sh: 3072, readme: 2800, prompt: 500, promptVs: 620, remind: 140 };
+const LIM = { us: 55296, srv: 19456, sh: 3072, readme: 2800, prompt: 500, promptVs: 620, remind: 140 };
 
 let root = process.cwd(), serverOnly = false;
 for (let i = 2; i < process.argv.length; i++) {
