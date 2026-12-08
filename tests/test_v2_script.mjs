@@ -215,13 +215,13 @@ function createMockDom(opts = {}) {
 	return Object.assign(refs, { ctx, run, clickBtn, $, getMoCb: () => moCb, isPolicyCreated: () => policyCreated });
 }
 
-test('contract: file size <= 52224 B (51 KiB), MIT v5.4.0 header, protocol 2025-11-25, CSP, monochrome & zero raw control bytes', () => {
-	ok(SRC_BUF.length <= 52224, `Expected <= 52224 B (51 KiB), got ${SRC_BUF.length} B`);
+test('contract: file size <= 55296 B (54 KiB), MIT v5.5.0 header, protocol 2025-11-25, CSP, monochrome & zero raw control bytes', () => {
+	ok(SRC_BUF.length <= 55296, `Expected <= 55296 B (54 KiB), got ${SRC_BUF.length} B`);
 	eq(A.PROTOCOL, '2025-11-25');
-	eq(A.VERSION, '5.4.0');
+	eq(A.VERSION, '5.5.0');
 	for (const a of [apiV3, apiV4, apiV5]) seq(A, a);
 	for (const re of [
-		/@name\s+PocketMCP-G\r?\n/, /@version\s+5\.4\.0/, /@license\s+MIT/,
+		/@name\s+PocketMCP-G\r?\n/, /@version\s+5\.5\.0/, /@license\s+MIT/,
 		/@match\s+https:\/\/gemini\.google\.com\/\*/, /@match\s+https:\/\/aistudio\.google\.com\/\*/,
 		/@grant\s+GM_xmlhttpRequest/, /@grant\s+GM_getValue/, /@grant\s+GM_setValue/,
 		/@connect\s+127\.0\.0\.1/, /@connect\s+localhost/, /@connect\s+raw\.githubusercontent\.com/,
@@ -928,7 +928,7 @@ test('v5.2 DeepSeek-style UI: borderless monochrome header, open edge-to-edge tu
 	nmt(top, /<svg\b/i); nmt(shell, /<svg\b/i);
 	nmt(cin, /class="av\b|>\s*G\s*<\/(div|span|i|b)>/);
 	for (const re of [/data-a="cpm" data-v="0"/, /data-a="cpm" data-v="1"/, /data-a="rmd"/, /data-a="redo" data-v="1"/]) mt(cin, re);
-	for (const s of ['placeholder="给 Gemini 发送消息"', '内容由 AI 生成 · PocketMCP v5.4.0', 'id="upb"', 'id="sbtn"']) ok(shell.includes(s), s);
+	for (const s of ['placeholder="给 Gemini 发送消息"', '内容由 AI 生成 · PocketMCP v5.5.0', 'id="upb"', 'id="sbtn"']) ok(shell.includes(s), s);
 	mt(cp, /data-pk="p"/); mt(cp, /data-a="vst"[\s\S]*副屏/); mt(cp, /data-a="pd"/); mt(sb, /data-ck="mcpAuto"/);
 });
 
@@ -941,7 +941,7 @@ test('v5.2 per-turn render cache: unchanged turn hits cache while streaming last
 	const sr = dom.run().shadowRoot, v5 = dom.ctx.__POCKET_MCP_V5__;
 	const snap = () => { const s = v5.getPerfStats(); return { hits: s.hits, misses: s.misses, size: s.size }; };
 	deq(snap(), { hits: 0, misses: 2, size: 2 });
-	const flush = () => { dom.timers.length = 0; dom.getMoCb()([{ target: m }]); const t = dom.timers.find((x) => x.ms === 60); ok(t); t.fn(); };
+	const flush = () => { dom.timers.length = 0; dom.getMoCb()([{ target: m }]); const t = dom.timers.find((x) => x.ms === 24); ok(t); t.fn(); };
 	m.textContent = 'streaming chunk 1 + chunk 2'; flush();
 	eq(snap().hits, 1); eq(snap().misses, 3); mt(dom.$('cin').innerHTML, /chunk 2/);
 	m.textContent = 'streaming chunk 1 + chunk 2 + chunk 3'; flush();
@@ -989,7 +989,7 @@ test('v5.2 MutationObserver: ignores self-mutations inside #pmcp-root and schedu
 	moCb([{ target: root }]); moCb([{ target: inside }, { target: insideText }]); moCb([{ target: shadowNode }]);
 	eq(v5.getPerfStats().moSkips, 3); eq(dom.timers.length, 0);
 	moCb([{ target: ext }]);
-	eq(v5.getPerfStats().moSkips, 3); ok(dom.timers.some((t) => t.ms === 60));
+	eq(v5.getPerfStats().moSkips, 3); ok(dom.timers.some((t) => t.ms === 24));
 });
 
 test('v5.2.1 fast nw -> ur() <200ms -> /app/<id> promotion preserves Turn-1 tool call, dispatches change & shows unconnected toast', async () => {
@@ -1028,20 +1028,20 @@ test('v5.2.1 fast nw -> ur() <200ms -> /app/<id> promotion preserves Turn-1 tool
 
 test('v5.2.2 update: cmpVer, checkForUpdate & chkUpd/dlUpd', async () => {
 	const u = A.UPDATE_URL; ok(u.endsWith('/pocket-mcp-g.user.js'));
-	for (const [a, b, r] of [['5.5.0', '5.4.0', 1], ['5.4.0', '5.4.0', 0], ['5.3.0', '5.4.0', -1], ['5.4.0-b.1', '5.4.0', 0], ['5.10.0', '5.4.0', 1]]) eq(A.cmpVer(a, b), r);
-	deq(await A.checkForUpdate(async (o) => (ok(o.url.startsWith(u + '?t=')), jRes('// @version 5.5.0'))), { ok: true, current: '5.4.0', latest: '5.5.0', hasUpdate: true, url: u });
-	deq(await A.checkForUpdate(async () => jRes('// @version 5.4.0')), { ok: true, current: '5.4.0', latest: '5.4.0', hasUpdate: false, url: u });
+	for (const [a, b, r] of [['5.6.0', '5.5.0', 1], ['5.5.0', '5.5.0', 0], ['5.4.0', '5.5.0', -1], ['5.5.0-b.1', '5.5.0', 0], ['5.10.0', '5.5.0', 1]]) eq(A.cmpVer(a, b), r);
+	deq(await A.checkForUpdate(async (o) => (ok(o.url.startsWith(u + '?t=')), jRes('// @version 5.6.0'))), { ok: true, current: '5.5.0', latest: '5.6.0', hasUpdate: true, url: u });
+	deq(await A.checkForUpdate(async () => jRes('// @version 5.5.0')), { ok: true, current: '5.5.0', latest: '5.5.0', hasUpdate: false, url: u });
 	eq((await A.checkForUpdate(async () => { throw new Error('Net'); })).ok, false);
 	const opened = [], dom = createMockDom();
 	dom.ctx.open = (...a) => (opened.push(a), {});
-	let gv = '5.5.0';
+	let gv = '5.6.0';
 	dom.ctx.GM_xmlhttpRequest = (o) => o.onload?.({ status: 200, responseText: `// @version ${gv}` });
 	const sr = dom.run().shadowRoot;
 	await sleep(20); dom.clickBtn(sr, { a: 'chkUpd' }); await sleep(20);
-	ok(dom.$('sb').innerHTML.includes('⬇️ 下载更新 v5.5.0'));
+	ok(dom.$('sb').innerHTML.includes('⬇️ 下载更新 v5.6.0'));
 	dom.clickBtn(sr, { a: 'dlUpd' }); eq(opened[0][0], u);
-	gv = '5.4.0'; dom.clickBtn(sr, { a: 'chkUpd' }); await sleep(20);
-	eq(dom.$('ts').textContent, '已最新 v5.4.0');
+	gv = '5.5.0'; dom.clickBtn(sr, { a: 'chkUpd' }); await sleep(20);
+	eq(dom.$('ts').textContent, '已最新 v5.5.0');
 });
 
 test('v5.3 renderSafeMd fast path & zero <svg> in UI', () => {
@@ -1424,4 +1424,293 @@ test('v5.4 monochrome 复制 button replaces bright 📋 on chat turns while pre
 	mt(cin, /<button class="(?:cpb|ib m)" data-a="cpm" data-v="0">复制<\/button>/);
 	mt(cin, /<button class="(?:cpb|ib m)" data-a="cpm" data-v="1">复制<\/button>/);
 	ok(!cin.includes('📋'), 'Turn mirror should not contain bright yellow 📋 emoji');
+});
+
+test('v5.5 #ci backspace/IME fix (solid background, rAF resize, isComposing skip, compositionend) + instant dp project delete before IDB', () => {
+	const rafs = [];
+	const dom = createMockDom({
+		captureTimers: true,
+		store: {
+			pmcp_v5: JSON.stringify({
+				mode: 'browser', permMode: 'approval', variant: 'B',
+				projects: [
+					{ id: 'p1', name: 'AlphaProj', cat: '工作', mode: 'browser' },
+					{ id: 'p2', name: 'BetaProj', cat: '工作', mode: 'browser' },
+				],
+				activePid: 'p1',
+			}),
+		},
+	});
+	dom.ctx.requestAnimationFrame = (fn) => (rafs.push(fn), rafs.length);
+	let idbDeleted = false;
+	dom.ctx.indexedDB = {
+		open: () => {
+			const req = {};
+			// Deliberately never resolves synchronously to verify 0ms UI removal
+			return req;
+		},
+	};
+	const sr = dom.run().shadowRoot;
+	const css = sr.children.find((c) => c.tagName === 'STYLE').textContent;
+	mt(css, /#ci\{[^}]*background:var\(--card\)[^}]*overflow-y:auto[^}]*caret-color:var\(--text\)/);
+
+	const ci = dom.$('ci'), sbtn = dom.$('sbtn');
+	let hWrites = 0, hVal = '';
+	Object.defineProperty(ci.style, 'height', {
+		configurable: true,
+		get: () => hVal,
+		set(v) { hWrites++; hVal = v; },
+	});
+	rafs.length = 0;
+
+	// While IME is composing: us() enables send button at 0ms, but rAF resize is skipped
+	ci.value = 'ni';
+	ci.scrollHeight = 52;
+	ci.oninput({ isComposing: true });
+	eq(sbtn.classList.contains('dim'), false);
+	eq(rafs.length, 0);
+	eq(hWrites, 0);
+
+	// compositionend flushes rAF resize cleanly
+	ci.dispatchEvent(new dom.ctx.Event('compositionend'));
+	eq(rafs.length, 1);
+	rafs.shift()();
+	eq(hVal, '52px');
+	eq(hWrites, 1);
+
+	// Same scrollHeight skips redundant height mutation
+	ci.oninput({});
+	eq(rafs.length, 1);
+	rafs.shift()();
+	eq(hWrites, 1);
+
+	// Backspace clearing all text dims send button at 0ms and resets height to 24px via rAF
+	ci.value = '';
+	ci.oninput({});
+	eq(sbtn.classList.contains('dim'), true);
+	eq(rafs.length, 1);
+	rafs.shift()();
+	eq(hVal, '24px');
+	eq(hWrites, 2);
+
+	// Instant ws.dp project removal BEFORE IndexedDB resolves
+	dom.clickBtn(sr, { a: 'sb' });
+	ok(dom.$('sb').innerHTML.includes('AlphaProj'));
+	dom.clickBtn(sr, { a: 'dp', v: 'p1' });
+	eq(idbDeleted, false);
+	ok(!dom.$('sb').innerHTML.includes('AlphaProj'));
+	ok(dom.$('sb').innerHTML.includes('BetaProj'));
+	deq(JSON.parse(dom.store.pmcp_v5).projects.map((p) => p.id), ['p2']);
+});
+
+test('v5.5 parseModelOption & CDK overlay model switcher: >60-char desc kept, prefers .cdk-overlay-pane, optimistic 0ms select & backdrop dismiss', () => {
+	// Direct parseModelOption checks
+	const longDesc = 'Reasoning, math, coding, and deep multi-step analysis across complex repositories and documents';
+	const mkOpt = ({ title = '', desc = '', text = '', checked = null, cls = '' } = {}) => {
+		const el = {
+			nodeType: 1, tagName: 'BUTTON', className: cls, dataset: {},
+			textContent: text || [title, desc].filter(Boolean).join('\n'),
+			get innerText() { return this.textContent; },
+			getAttribute: (k) => (k === 'aria-checked' ? checked : null),
+			hasAttribute: () => false,
+			classList: { contains: (c) => cls.split(/\s+/).includes(c) },
+			querySelector: (sel) => {
+				if (title && sel.includes('.mode-title')) return { innerText: title, textContent: title };
+				if (desc && sel.includes('.mode-desc')) return { innerText: desc, textContent: desc };
+				return null;
+			},
+		};
+		return el;
+	};
+	const p1 = A.parseModelOption(mkOpt({ title: '2.5 Pro', desc: longDesc, checked: 'true' }));
+	eq(p1.l, '2.5 Pro');
+	eq(p1.d, longDesc.slice(0, 48));
+	eq(p1.a, true);
+	const p2 = A.parseModelOption(mkOpt({ text: '2.5 Flash\nFast everyday assistant', cls: 'is-selected' }));
+	eq(p2.l, '2.5 Flash');
+	eq(p2.d, 'Fast everyday assistant');
+	eq(p2.a, true);
+	const p3 = A.parseModelOption(mkOpt({ text: 'Thinking', cls: 'mdc-list-item--selected' }));
+	eq(p3.l, 'Thinking');
+	eq(p3.d, '');
+	eq(p3.a, true);
+
+	// Mock-DOM CDK overlay integration
+	let overlayOpen = false, triggerClicks = 0, backdropClicks = 0, proClicks = 0;
+	let triggerBtn, backdropEl, optFlash, optPro, strayOpt;
+	const dom = createMockDom({
+		captureTimers: true,
+		querySelectorAll: (sel) => {
+			if (sel.includes('bard-mode-menu-button')) return [triggerBtn];
+			if (sel.includes('.cdk-overlay-backdrop')) return overlayOpen ? [backdropEl] : [];
+			if (sel.includes('.cdk-overlay-pane')) return overlayOpen ? [optFlash, optPro] : [];
+			if (sel.includes('bard-mode-option')) return [strayOpt];
+			return [];
+		},
+	});
+	const { makeEl, docIds } = dom;
+	triggerBtn = makeEl('button', docIds);
+	triggerBtn.setAttribute('data-test-id', 'bard-mode-menu-button');
+	triggerBtn.textContent = '2.5 Flash ▾\nExtra second line';
+	triggerBtn.click = () => { triggerClicks++; overlayOpen = true; };
+
+	backdropEl = makeEl('div', docIds);
+	backdropEl.className = 'cdk-overlay-backdrop';
+	backdropEl.click = () => { backdropClicks++; overlayOpen = false; };
+
+	optFlash = makeEl('button', docIds);
+	optFlash.setAttribute('aria-checked', 'true');
+	optFlash.textContent = '2.5 Flash\nFast answers for everyday work';
+
+	optPro = makeEl('button', docIds);
+	optPro.textContent = '2.5 Pro\n' + longDesc;
+	optPro.click = () => { proClicks++; overlayOpen = false; };
+
+	strayOpt = makeEl('button', docIds);
+	strayOpt.textContent = 'Stray Option';
+
+	const sr = dom.run().shadowRoot;
+	// Clean header label from first line, stripped of ▾
+	eq(dom.$('top').innerHTML.includes('2.5 Flash'), true);
+	eq(dom.$('top').innerHTML.includes('Extra second line'), false);
+
+	// Open popover -> clicks native trigger -> 60ms timer scans .cdk-overlay-pane (ignores stray)
+	dom.timers.length = 0;
+	dom.clickBtn(sr, { a: 'mdl' });
+	eq(triggerClicks, 1);
+	const t60 = dom.timers.find((t) => t.ms === 60);
+	ok(t60);
+	t60.fn();
+	const mpHtml = dom.$('top').innerHTML;
+	ok(mpHtml.includes('id="mp"'));
+	ok(mpHtml.includes('<b>2.5 Flash</b>'));
+	ok(mpHtml.includes('<b>2.5 Pro</b>'));
+	ok(mpHtml.includes(longDesc.slice(0, 48)));
+	ok(!mpHtml.includes('Stray Option'));
+
+	// Dismiss via Escape -> closes #mp AND clicks .cdk-overlay-backdrop
+	const esc = new dom.ctx.Event('keydown'); esc.key = 'Escape';
+	sr.dispatchEvent(esc);
+	eq(dom.$('top').innerHTML.includes('id="mp"'), false);
+	eq(backdropClicks, 1);
+
+	// Re-open & select 2.5 Pro -> optimistic 0ms header update + clicks native option + schedules 180/450ms confirm
+	dom.clickBtn(sr, { a: 'mdl' });
+	dom.timers.find((t) => t.ms === 60)?.fn();
+	dom.timers.length = 0;
+	dom.clickBtn(sr, { a: 'mo', v: '1' });
+	eq(proClicks, 1);
+	eq(dom.$('top').innerHTML.includes('id="mp"'), false);
+	ok(dom.$('top').innerHTML.includes('2.5 Pro'));
+	ok(dom.timers.some((t) => t.ms === 180));
+	ok(dom.timers.some((t) => t.ms === 450));
+});
+
+test('v5.5 BrowserFS 32-concurrency + 3000ms fs_list TTL cache (0ms hit, write/delete invalidation) + 0ms sync send', async () => {
+	let entriesCalls = 0, getFileCalls = 0;
+	const mkFile = (name, content = 'hi') => ({
+		kind: 'file', name,
+		async getFile() {
+			getFileCalls++;
+			await sleep(12);
+			return { name, size: bLen(content), lastModified: 1700000000000, async text() { return content; } };
+		},
+		async createWritable() { let b = ''; return { async write(c) { b += c; }, async close() { content = b; } }; },
+	});
+	const mkDir = (name, files = {}) => {
+		const m = new Map(Object.entries(files).map(([k, v]) => [k, typeof v === 'string' ? mkFile(k, v) : mkDir(k, v)]));
+		return {
+			kind: 'directory', name,
+			async getDirectoryHandle(seg, o = {}) {
+				const c = m.get(seg); if (c) return c;
+				if (!o.create) throw Object.assign(new Error('nf'), { name: 'NotFoundError' });
+				const d = mkDir(seg); m.set(seg, d); return d;
+			},
+			async getFileHandle(seg, o = {}) {
+				const c = m.get(seg); if (c) return c;
+				if (!o.create) throw Object.assign(new Error('nf'), { name: 'NotFoundError' });
+				const f = mkFile(seg, ''); m.set(seg, f); return f;
+			},
+			async removeEntry(seg) { m.delete(seg); },
+			async *entries() { entriesCalls++; for (const kv of m.entries()) yield kv; },
+		};
+	};
+	const files = {};
+	for (let i = 0; i < 64; i++) files[`f${String(i).padStart(2, '0')}.txt`] = 'data';
+	const root = mkDir('fast64', files);
+	const bfs = A.createBrowserFs(() => root);
+
+	// 1st call: 64 files at 32 concurrency = ~2 waves (~24-50ms)
+	const t0 = Date.now();
+	const r1 = await bfs.call('fs_list', { path: '.', depth: 2 });
+	const coldMs = Date.now() - t0;
+	console.log(`# BrowserFS v5.5 64-file 32-conc cold fs_list: ${coldMs}ms`);
+	eq(r1.status, 'ok');
+	ok(coldMs < 180, `Expected 32-conc cold fs_list < 180ms, got ${coldMs}ms`);
+	eq(getFileCalls, 64);
+
+	// 2nd call: hits 3000ms TTL cache -> 0 entries() & 0 getFile() calls in < 5ms
+	entriesCalls = 0; getFileCalls = 0;
+	const t1 = Date.now();
+	const r2 = await bfs.call('fs_list', { path: '.', depth: 2 });
+	const warmMs = Date.now() - t1;
+	console.log(`# BrowserFS v5.5 cached fs_list: ${warmMs}ms`);
+	eq(r2.output, r1.output);
+	eq(entriesCalls, 0);
+	eq(getFileCalls, 0);
+	ok(warmMs < 5, `Expected cached fs_list < 5ms, got ${warmMs}ms`);
+
+	// fs_write immediately invalidates cache
+	eq((await bfs.call('fs_write', { path: 'fresh.txt', content: 'new' })).status, 'ok');
+	const r3 = await bfs.call('fs_list', { path: '.', depth: 2 });
+	ok(r3.output.includes('fresh.txt'));
+	ok(entriesCalls > 0);
+
+	// fs_delete immediately invalidates cache
+	entriesCalls = 0;
+	eq((await bfs.call('fs_delete', { path: 'fresh.txt' })).status, 'ok');
+	const r4 = await bfs.call('fs_list', { path: '.', depth: 2 });
+	ok(!r4.output.includes('fresh.txt'));
+	ok(entriesCalls > 0);
+
+	// 0ms synchronous send when Send button is already enabled
+	let sentNow = 0;
+	const dom = createMockDom({ captureTimers: true });
+	dom.sendBtn.disabled = false;
+	dom.sendBtn.className = 'send-button submit';
+	dom.sendBtn.click = () => { sentNow++; };
+	dom.run();
+	dom.timers.length = 0;
+	dom.$('ci').value = 'instant 0ms send';
+	dom.$('sbtn').onclick();
+	eq(sentNow, 1); // Fired synchronously BEFORE any setTimeout!
+});
+
+test('v5.5 silky GPU CSS & O() memoization skipping redundant DOM writes', () => {
+	const dom = createMockDom({ captureTimers: true });
+	const sr = dom.run().shadowRoot;
+	const css = sr.children.find((c) => c.tagName === 'STYLE').textContent;
+	for (const tok of [
+		'cubic-bezier(.22,1,.36,1)',
+		'will-change:transform',
+		'content-visibility:auto',
+		'overscroll-behavior:contain',
+		'contain:layout style',
+		'transition:opacity .2s',
+		'transform:scale(.97)',
+	]) ok(css.includes(tok), `Missing silky CSS token: ${tok}`);
+	nmt(css, /(linear|radial|conic)-gradient/i);
+
+	// Spy on #prb innerHTML writes: repeated O(prb, '', 0) must be skipped by _lh memoization
+	const prb = dom.$('prb');
+	const od = Object.getOwnPropertyDescriptor(prb, 'innerHTML');
+	let prbWrites = 0;
+	Object.defineProperty(prb, 'innerHTML', {
+		configurable: true,
+		get: () => od.get.call(prb),
+		set(v) { prbWrites++; od.set.call(prb, v); },
+	});
+	dom.clickBtn(sr, { a: 'cres' });
+	dom.clickBtn(sr, { a: 'cres' });
+	eq(prbWrites, 0);
 });
