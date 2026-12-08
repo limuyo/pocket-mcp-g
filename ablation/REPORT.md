@@ -214,3 +214,22 @@ Field validation on Microsoft Edge Android (`gemini.google.com`) against `v5.3.0
 | Runtime code & prompt caps | `scripts/lint_contract.mjs` (`LIM`), `ablation/inventory_and_eval.mjs --strict` | Final merged sizes audited against `LIM.us`, `LIM.srv`, `LIM.sh`, `LIM.prompt` (`<= 500 B`), `LIM.promptVs` (`<= 620 B`), `LIM.remind` (`<= 140 B`) |
 | `README.md` | `scripts/lint_contract.mjs` (`LIM.readme <= 2,800 B`) | **2,420 B** (`+108 B` vs v5.3.0; **-61.8%** vs v1 `6,338 B`; never runtime-loaded) |
 | `preview/app_preview.html` | Hard cap `<= 25,600 B` + `node --check` | **25,501 B** (`+917 B` vs v5.3.0; inline B&W SVG favicon, `INLINE_USERSCRIPT_SLOT`, `/v2` Agent-VScreen mock, `<model-thoughts>` & button-wrapped `<user-query>`) |
+
+## 11. v5.5.0 Backspace/IME Fix, Native Model Switcher, 32-Way Cache & Silky 60/120fps UI (2026-12-08)
+
+`v5.5.0` hardens day-to-day mobile/desktop editing, native Gemini Web model selection, browser filesystem latency, and UI smoothness under Clean-Room MIT with **zero new runtime tools** (12-tool SSOT on Protocol `2025-11-25` unchanged) and **zero default system-prompt prose expansion** (`buildPrompt` `B` and `buildRemind` runtime contracts preserved):
+
+1. **Backspace / IME Composition Fix**: Prevents swallowed Backspace keys and CJK IME composition glitches in the Gemini composer so native mobile and desktop editing remain uninterrupted.
+2. **Native 2-Line Model Switcher (`.cdk-overlay-pane`)**: Parses Gemini Web's `.cdk-overlay-pane` two-line model menu (`<span class="mode-title">` + `<span class="mode-desc">`, including combined option text exceeding 60 characters) cleanly without dropping or mis-parsing long options. Verified in `preview/app_preview.html` with 4 realistic 2-line options (longest combined option: 81 chars).
+3. **BrowserFS 32-Way Concurrency Pool & 3s TTL Cache**: Scales pure-browser directory listing and search to a 32-way concurrency pool backed by a 3-second TTL cache (invalidated on mutating operations) for near-instant repeat traversals.
+4. **Silky 60/120fps Zero-SVG Monochrome UI**: Refines panel transitions, scroll smoothness, and incremental rendering responsiveness while preserving the borderless zero-`<svg>` monochrome design (`!/<svg\b/i` lint gate intact).
+5. **Honest 3-Row Capability Matrix (`README.md`)**: Explicitly separates pure-browser BrowserFS, `+ 📱 副屏` (Agent-VScreen + Shizuku non-root system/app UI control with auto-attached screenshots), and `+ Termux --enable-shell` (direct programs/Python/Shell and Termux:API with the non-root Android sandbox boundary on other apps' private encrypted storage).
+
+### Preserved Safety Invariants & Verified v5.5.0 Surfaces
+
+| Surface / Gate | Verification & Policy | Result |
+| :--- | :--- | :--- |
+| Safety & protocol invariants (`P1`–`P12`) | `StrongConfirm` on `fs_delete`/`shell_run`/`phone_vscreen_pair` and destructive VScreen cmds (`stop --force`, `handoff in`, `fix`, `elevate`); loopback-only anti-SSRF (`127.0.0.1\|localhost:18765..18774`, zero redirects); zero `<svg>`; Clean-Room MIT | Preserved unchanged |
+| Runtime toolset & prompt surface | 12-tool SSOT (`2025-11-25`), zero new runtime tools, zero `buildPrompt`/`buildRemind` prose expansion | Preserved unchanged |
+| `README.md` | Hard cap `<= 2,800 B` (target `<= 2,650 B`), Simplified Chinese, MIT, 3-row capability matrix | **2,636 B** (`-58.4%` vs v1 `6,338 B`; never runtime-loaded) |
+| `preview/app_preview.html` | Hard cap `<= 25,600 B`, `node --check` exit `0`, zero raw ctrl bytes, `.cdk-overlay-pane` 2-line model menu, `/v2` Agent-VScreen mock, inline B&W SVG favicon, `INLINE_USERSCRIPT_SLOT` | **25,549 B** (`node --check` PASS, 0 raw ctrl bytes) |
