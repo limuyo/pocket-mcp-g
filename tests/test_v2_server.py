@@ -232,6 +232,7 @@ class TestPocketMCPServerV2(unittest.TestCase):
         self.httpd.shutdown()
         self.httpd.server_close()
         srv._VS_CACHE.clear()
+        srv._LC.clear()
         self.tmp.cleanup()
         self.outside.cleanup()
 
@@ -248,7 +249,7 @@ class TestPocketMCPServerV2(unittest.TestCase):
     def test_metadata_and_specs_contract(self):
         self.assertEqual(srv.PROTOCOL, "2025-11-25")
         self.assertEqual(srv.NAME, "pocket-mcp-g")
-        self.assertEqual(srv.VERSION, "5.4.0")
+        self.assertEqual(srv.VERSION, "5.5.0")
         self.assertEqual(len(srv.TOOL_SPECS), 12)
         expected_tiers = {
             "fs_list": (True, False), "fs_read": (True, False), "fs_search": (True, False),
@@ -282,7 +283,7 @@ class TestPocketMCPServerV2(unittest.TestCase):
         )
         self.assertTrue(data["ok"])
         self.assertTrue(data["vscreen_relay"])
-        self.assertEqual(data["version"], "5.4.0")
+        self.assertEqual(data["version"], "5.5.0")
         self.assertEqual(data["protocol"], "2025-11-25")
         self.assertNotIn(self.token, raw)
         self.assertNotIn(self.root, raw)
@@ -346,7 +347,7 @@ class TestPocketMCPServerV2(unittest.TestCase):
         )
         self.assertEqual(st, 200)
         self.assertEqual(body["result"]["protocolVersion"], "2025-11-25")
-        self.assertEqual(body["result"]["serverInfo"]["version"], "5.4.0")
+        self.assertEqual(body["result"]["serverInfo"]["version"], "5.5.0")
 
         # Raw socket 413 early reject without sending oversized payload
         with socket.create_connection(("127.0.0.1", self.port), timeout=3) as sock:
@@ -1086,6 +1087,94 @@ class TestPocketMCPServerV2(unittest.TestCase):
         self.assertNotIn(".png", txt_b)
         print(f" [bench 150 files: {elapsed_ms:.2f}ms]", end="", flush=True)
 
+
+    def test_v55_list_cache_invalidation_and_parallel_search(self):
+        import concurrent.futures
+        from unittest import mock
+
+        # 1. fs_list 2s TTL cache hit & expiry
+        Path(self.root, "init.txt").write_text("hello\n", encoding="utf-8")
+        srv._LC.clear()
+        txt0, err = self.call_tool("fs_list", {"depth": 2})
+        self.assertFalse(err)
+        self.assertIn("init.txt", txt0)
+        self.assertEqual(len(srv._LC), 1)
+
+        # External write bypassing MCP should not appear during 2s TTL hit (and scandir not called)
+        Path(self.root, "external_bypass.txt").write_text("bypass\n", encoding="utf-8")
+        with mock.patch.object(os, "scandir", wraps=os.scandir) as spy_sd:
+            txt_hit, err = self.call_tool("fs_list", {"depth": 2})
+            self.assertFalse(err)
+            self.assertEqual(txt_hit, txt0)
+            self.assertNotIn("external_bypass.txt", txt_hit)
+            self.assertEqual(spy_sd.call_count, 0)
+
+        # Backdate TTL entry > 2s -> cache expires and refreshes
+        for k, (ts_val, val) in list(srv._LC.items()):
+            srv._LC[k] = (ts_val - 2.5, val)
+        txt_exp, err = self.call_tool("fs_list", {"depth": 2})
+        self.assertFalse(err)
+        self.assertIn("external_bypass.txt", txt_exp)
+
+        # 2. Instant cache invalidation on fs_write, fs_patch, fs_mkdir, fs_delete
+        _, err = self.call_tool("fs_write", {"path": "written_v55.txt", "content": "alpha\n"})
+        self.assertFalse(err)
+        self.assertEqual(len(srv._LC), 0)
+        txt_w, err = self.call_tool("fs_list", {"depth": 2})
+        self.assertFalse(err)
+        self.assertIn("written_v55.txt", txt_w)
+
+        _, err = self.call_tool("fs_patch", {"path": "written_v55.txt", "old_text": "alpha", "new_text": "beta"})
+        self.assertFalse(err)
+        self.assertEqual(len(srv._LC), 0)
+
+        # Re-populate cache then test fs_mkdir invalidation
+        _, err = self.call_tool("fs_list", {"depth": 2})
+        self.assertFalse(err)
+        self.assertEqual(len(srv._LC), 1)
+        _, err = self.call_tool("fs_mkdir", {"path": "dir_v55"})
+        self.assertFalse(err)
+        self.assertEqual(len(srv._LC), 0)
+        txt_m, err = self.call_tool("fs_list", {"depth": 2})
+        self.assertFalse(err)
+        self.assertIn("dir_v55/", txt_m)
+
+        # Test fs_delete invalidation
+        _, err = self.call_tool("fs_delete", {"path": "written_v55.txt"})
+        self.assertFalse(err)
+        self.assertEqual(len(srv._LC), 0)
+        txt_d, err = self.call_tool("fs_list", {"depth": 2})
+        self.assertFalse(err)
+        self.assertNotIn("written_v55.txt", txt_d)
+
+        # 3. Parallel fs_search across 120 files (>= 24 candidates): deterministic sorted hits & max_results
+        pdir = os.path.join(self.root, "par120")
+        os.makedirs(pdir)
+        expected_hits = []
+        for i in range(120):
+            fname = f"f_{i:03d}.txt"
+            if i % 3 == 0:
+                Path(pdir, fname).write_text(f"header {i}\nmatch PAR_NEEDLE_V55 idx={i}\n", encoding="utf-8")
+                expected_hits.append(f"[content] par120/{fname}:L2: match PAR_NEEDLE_V55 idx={i}")
+            else:
+                Path(pdir, fname).write_text(f"plain file {i}\nno hit here\n", encoding="utf-8")
+
+        with mock.patch.object(concurrent.futures, "ThreadPoolExecutor", wraps=concurrent.futures.ThreadPoolExecutor) as spy_tp:
+            txt_p1, err = self.call_tool("fs_search", {"path": "par120", "query": "PAR_NEEDLE_V55", "max_results": 100})
+            self.assertFalse(err)
+            self.assertEqual(spy_tp.call_count, 1)
+        lines_p1 = txt_p1.splitlines()
+        self.assertEqual(lines_p1, expected_hits)
+
+        # Repeated run must be byte-identical (deterministic order)
+        txt_p2, err = self.call_tool("fs_search", {"path": "par120", "query": "PAR_NEEDLE_V55", "max_results": 100})
+        self.assertFalse(err)
+        self.assertEqual(txt_p2, txt_p1)
+
+        # Respects max_results early stop in exact sorted order
+        txt_lim, err = self.call_tool("fs_search", {"path": "par120", "query": "PAR_NEEDLE_V55", "max_results": 10})
+        self.assertFalse(err)
+        self.assertEqual(txt_lim.splitlines(), expected_hits[:10])
 
 if __name__ == "__main__":
     unittest.main()
